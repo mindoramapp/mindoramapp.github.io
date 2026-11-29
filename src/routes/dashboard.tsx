@@ -2,26 +2,33 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  ArrowRight,
   BookOpen,
-  ChevronDown,
   ChevronRight,
+  Clock,
   FileText,
   Folder,
   FolderInput,
   FolderOpen,
+  FolderPlus,
+  LayoutGrid,
+  LayoutTemplate,
   Lightbulb,
+  List,
   ListChecks,
   MoreHorizontal,
+  Network,
   Pencil,
   Plus,
-  Upload,
   Search,
-  Sparkles,
   Star,
   Trash2,
+  Upload,
+  X,
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { downloadFile, parseImportedMap } from "@/lib/export";
+import type { MapLayout } from "@/lib/layout";
 import { FolderTree, type DragItem } from "@/features/folders/components/FolderTree";
 import {
   buildFolderExport,
@@ -29,8 +36,19 @@ import {
   isFolderExport,
   parseFolderImport,
 } from "@/features/folders/folderTree";
+import { MapThumbnail } from "@/features/dashboard/MapThumbnail";
+import { TemplateGallery } from "@/features/dashboard/TemplateGallery";
+import type { TemplateEntry } from "@/features/dashboard/templates";
 import { reportActionError, runAction } from "@/lib/feedback";
-import { PlanUsageBadge, useEntitlements } from "@/features/subscriptions";
+import {
+  isFreePlan,
+  markNudged,
+  shouldNudge,
+  UpgradeBanner,
+  usageOf,
+  useEntitlements,
+  useUpgrade,
+} from "@/features/subscriptions";
 import { RenewalBanner } from "@/features/billing";
 import {
   Dialog,
@@ -44,6 +62,7 @@ import { useAuth } from "@/store/auth";
 import {
   createBlankMap,
   createFolder,
+  createMapFromOutline,
   createMapFromTemplate,
   deleteFolder,
   deleteMap,
@@ -56,42 +75,25 @@ import {
   type TemplateId,
 } from "@/store/maps";
 
-const TEMPLATES: {
-  id: TemplateId;
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-  color: string;
-}[] = [
-  {
-    id: "blank",
-    icon: <Plus size={22} />,
-    title: "Em branco",
-    desc: "Só a ideia central",
-    color: "from-slate-500 to-slate-600",
-  },
-  {
-    id: "brainstorm",
-    icon: <Lightbulb size={22} />,
-    title: "Brainstorm",
-    desc: "Ideias em volta de um tema",
-    color: "from-violet-500 to-purple-600",
-  },
-  {
-    id: "study",
-    icon: <BookOpen size={22} />,
-    title: "Estudo",
-    desc: "Conteúdo em tópicos, para revisar",
-    color: "from-blue-500 to-cyan-600",
-  },
-  {
-    id: "project",
-    icon: <ListChecks size={22} />,
-    title: "Projeto",
-    desc: "Fases e tarefas com checklist",
-    color: "from-emerald-500 to-teal-600",
-  },
+type LibraryTab = "recent" | "favorites" | "folders";
+type LibraryView = "grid" | "list";
+
+const VIEW_KEY = "mindora-library-view";
+
+/** Shortcuts under the creation box: each starts a map from a template. */
+const SUGGESTIONS: { template: TemplateId; label: string; icon: React.ReactNode }[] = [
+  { template: "study", label: "Resumo para prova", icon: <BookOpen size={13} /> },
+  { template: "brainstorm", label: "Chuva de ideias", icon: <Lightbulb size={13} /> },
+  { template: "project", label: "Plano de projeto", icon: <ListChecks size={13} /> },
 ];
+
+const readView = (): LibraryView => {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+  } catch {
+    return "grid";
+  }
+};
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -109,14 +111,18 @@ function DashboardPage() {
   const [organizationOpen, setOrganizationOpen] = useState(false);
   const refreshEntitlements = useEntitlements((state) => state.refresh);
   const [loadingMaps, setLoadingMaps] = useState(true);
-  const [showMapModal, setShowMapModal] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [tab, setTab] = useState<LibraryTab>("recent");
+  const [view, setView] = useState<LibraryView>(readView);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const entitlements = useEntitlements((state) => state.entitlements);
+  const openUpgrade = useUpgrade((state) => state.open);
   const [showFolderModal, setShowFolderModal] = useState(false);
   const [folderModalMode, setFolderModalMode] = useState<"create" | "rename">("create");
   const [folderBeingEdited, setFolderBeingEdited] = useState<MindFolder | null>(null);
   const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<MindFolder | null>(null);
   const [confirmDeleteMap, setConfirmDeleteMap] = useState<MindMap | null>(null);
-  const [title, setTitle] = useState("");
-  const [template, setTemplate] = useState<TemplateId>("blank");
   const [folderName, setFolderName] = useState("");
   const [mapToRename, setMapToRename] = useState<MindMap | null>(null);
   const [mapToMove, setMapToMove] = useState<MindMap | null>(null);
@@ -227,7 +233,10 @@ function DashboardPage() {
       .toLowerCase()
       .trim();
     return maps
-      .filter((map) => (selectedFolderId ? map.folderId === selectedFolderId : true))
+      .filter((map) => (tab === "favorites" ? map.isFavorite : true))
+      .filter((map) =>
+        tab === "folders" && selectedFolderId ? map.folderId === selectedFolderId : true,
+      )
       .filter((map) => {
         if (!normalizedSearch) return true;
         const haystack = map.title
@@ -236,7 +245,17 @@ function DashboardPage() {
           .toLowerCase();
         return haystack.includes(normalizedSearch);
       });
-  }, [maps, search, selectedFolderId]);
+  }, [maps, search, selectedFolderId, tab]);
+
+  // Once a week at most, Free accounts one map away from the limit get a reminder.
+  useEffect(() => {
+    if (loadingMaps || !entitlements || !isFreePlan(entitlements)) return;
+    const usage = usageOf(entitlements, "max_maps");
+    if (usage.limit === null || usage.used < 1 || usage.used !== usage.limit - 1) return;
+    if (!shouldNudge()) return;
+    markNudged();
+    openUpgrade("near_limit", usage.limit);
+  }, [loadingMaps, entitlements, openUpgrade]);
 
   const refreshData = async () => {
     if (!user) return;
@@ -248,31 +267,73 @@ function DashboardPage() {
     setFolders(loadedFolders);
   };
 
-  /** Creates a map from a template; a typed title also names the central idea. */
-  const createMap = async (templateId: TemplateId, customTitle = "") => {
-    if (!user) return;
-    await runAction(async () => {
-      const map = createMapFromTemplate({ id: user.id, email: user.email }, templateId, {
-        folderId: selectedFolderId,
-      });
-      const name = customTitle.trim();
-      if (name) {
-        map.title = name;
-        map.nodes = map.nodes.map((node) =>
-          node.data.isRoot ? { ...node, data: { ...node.data, label: name } } : node,
-        );
-      }
-      await upsertMap(map);
-      void refreshEntitlements();
-      setShowMapModal(false);
-      navigate({ to: "/editor/$id", params: { id: map.id } });
-    }, "Não foi possível criar o mapa agora.");
+  /** New maps go to the open folder only while the Pastas tab is showing it. */
+  const targetFolderId = tab === "folders" ? selectedFolderId : null;
+
+  /** Free accounts at the map limit see the upgrade window instead of an error. */
+  const atMapLimit = () => {
+    if (!entitlements) return false;
+    const usage = usageOf(entitlements, "max_maps");
+    if (!usage.reached) return false;
+    openUpgrade("max_maps", usage.limit);
+    return true;
   };
 
-  const openNewMap = () => {
-    setTitle("");
-    setTemplate("blank");
-    setShowMapModal(true);
+  const saveAndOpen = (build: () => MindMap) =>
+    runAction(async () => {
+      if (!user || atMapLimit()) return;
+      const map = build();
+      await upsertMap(map);
+      void refreshEntitlements();
+      setGalleryOpen(false);
+      navigate({ to: "/editor/$id", params: { id: map.id } });
+    }, "Não foi possível criar o mapa agora.");
+
+  /** Creates a map from a template; a typed title also names the central idea. */
+  const createMap = (templateId: TemplateId, customTitle = "", layout?: MapLayout) =>
+    saveAndOpen(() => {
+      const owner = { id: user!.id, email: user!.email };
+      const name = customTitle.trim();
+      if (templateId === "blank") {
+        return createMapFromOutline(owner, name || "Novo mapa", {
+          folderId: targetFolderId,
+          layout,
+        });
+      }
+      const map = createMapFromTemplate(owner, templateId, { folderId: targetFolderId });
+      if (!name) return map;
+      return {
+        ...map,
+        title: name,
+        nodes: map.nodes.map((node) =>
+          node.data.isRoot ? { ...node, data: { ...node.data, label: name } } : node,
+        ),
+      };
+    });
+
+  /** What was typed on the home screen: one line names the map, a list becomes its branches. */
+  const createFromDraft = () => {
+    const text = draft.trim();
+    if (!text) return;
+    void saveAndOpen(() =>
+      createMapFromOutline({ id: user!.id, email: user!.email }, text, {
+        folderId: targetFolderId,
+      }),
+    );
+  };
+
+  const applyTemplate = (entry: TemplateEntry) =>
+    createMap(entry.template, draft.trim().split("\n")[0] ?? "", entry.layout);
+
+  const openNewMap = () => setGalleryOpen(true);
+
+  const chooseView = (next: LibraryView) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Without storage the choice just lasts until the page closes.
+    }
   };
 
   const renameMap = (map: MindMap, name: string) =>
@@ -307,7 +368,7 @@ function DashboardPage() {
     await runAction(async () => {
       const map = {
         ...createBlankMap({ id: user.id, email: user.email }, imported.title, imported.mode, {
-          folderId: selectedFolderId,
+          folderId: targetFolderId,
           viewport: imported.viewport,
         }),
         nodes: imported.nodes,
@@ -336,7 +397,7 @@ function DashboardPage() {
     let mapsDone = 0;
     try {
       for (const entry of tree.folders) {
-        const parentId = entry.parentKey ? (idOf.get(entry.parentKey) ?? null) : selectedFolderId;
+        const parentId = entry.parentKey ? (idOf.get(entry.parentKey) ?? null) : targetFolderId;
         const folder = createFolder(owner, entry.name, parentId);
         await upsertFolder(folder);
         idOf.set(entry.key, folder.id);
@@ -437,7 +498,7 @@ function DashboardPage() {
       const folder = createFolder(
         { id: user.id, email: user.email },
         folderName || "Nova pasta",
-        selectedFolderId,
+        targetFolderId,
       );
       await upsertFolder(folder);
       void refreshEntitlements();
@@ -500,382 +561,509 @@ function DashboardPage() {
   if (!user) return null;
   if (user.role !== "superadmin" && !user.accessGranted) return null;
 
-  const currentFolderName = selectedFolderId ? folderMap.get(selectedFolderId)?.name : null;
+  const currentFolderName =
+    tab === "folders" && selectedFolderId ? folderMap.get(selectedFolderId)?.name : null;
+  const firstName = user.name?.trim().split(/\s+/)[0];
+
+  const dragProps = (map: MindMap) => ({
+    draggable: true,
+    onDragStart: (event: React.DragEvent) => {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", map.title);
+      setDragged({ type: "map", id: map.id });
+    },
+    onDragEnd: () => {
+      setDragged(null);
+      setMapDropTarget(null);
+    },
+    onDragOver: (event: React.DragEvent) => {
+      if (dragged?.type !== "map" || dragged.id === map.id) return;
+      event.preventDefault();
+      setMapDropTarget(map.id);
+    },
+    onDragLeave: () => setMapDropTarget((current) => (current === map.id ? null : current)),
+    onDrop: (event: React.DragEvent) => {
+      event.preventDefault();
+      setMapDropTarget(null);
+      const source = dragged?.type === "map" ? maps.find((entry) => entry.id === dragged.id) : null;
+      setDragged(null);
+      if (!source || source.id === map.id) return;
+      // Like app icons on a phone: dropping a map on another groups both in a new folder.
+      void createFolderInline(map.folderId ?? null, [map, source]);
+    },
+  });
+
+  const openMap = (map: MindMap) => navigate({ to: "/editor/$id", params: { id: map.id } });
+  const folderLabel = (map: MindMap) =>
+    map.folderId ? (folderMap.get(map.folderId)?.name ?? null) : null;
+
+  const tabs: { id: LibraryTab; label: string; icon: React.ReactNode; count?: number }[] = [
+    { id: "recent", label: "Recentes", icon: <Clock size={15} /> },
+    { id: "favorites", label: "Favoritos", icon: <Star size={15} />, count: favoriteMaps.length },
+    { id: "folders", label: "Pastas", icon: <Folder size={15} />, count: folders.length },
+  ];
+
+  const mapActions = (map: MindMap) => (
+    <>
+      <button
+        type="button"
+        onClick={() => void toggleFavorite(map)}
+        className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors pointer-coarse:h-11 pointer-coarse:w-11 ${map.isFavorite ? "text-amber-500" : "text-muted-foreground hover:text-amber-500"}`}
+        title={map.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+        aria-label={map.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+        aria-pressed={map.isFavorite}
+      >
+        <Star size={15} className={map.isFavorite ? "fill-current" : ""} />
+      </button>
+      <MapCardMenu
+        onRename={() => setMapToRename(map)}
+        onMove={() => setMapToMove(map)}
+        onDelete={() => setConfirmDeleteMap(map)}
+      />
+    </>
+  );
+
+  const mapsContent =
+    filteredMaps.length === 0 ? (
+      <div className="flex flex-col items-center rounded-2xl border border-border bg-card px-4 py-16 text-center">
+        {search.trim() ? (
+          <>
+            <Search className="mb-3 text-muted-foreground" />
+            <p className="font-medium text-muted-foreground">Nenhum mapa com “{search.trim()}”</p>
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="mt-2 text-sm font-medium text-primary hover:underline"
+            >
+              Limpar busca
+            </button>
+          </>
+        ) : tab === "favorites" ? (
+          <>
+            <Star className="mb-3 text-muted-foreground" />
+            <p className="font-medium text-muted-foreground">Nenhum favorito ainda</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Toque na estrela de um mapa para ele aparecer aqui.
+            </p>
+          </>
+        ) : maps.length === 0 ? (
+          <>
+            <Network className="mb-3 text-muted-foreground" />
+            <p className="font-medium text-muted-foreground">Nenhum mapa ainda</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Escreva o tema lá em cima ou comece por um modelo.
+            </p>
+            <button
+              type="button"
+              onClick={openNewMap}
+              className="mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border px-4 text-sm font-medium hover:bg-muted"
+            >
+              <LayoutTemplate size={15} /> Ver modelos
+            </button>
+          </>
+        ) : (
+          <>
+            <FileText className="mb-3 text-muted-foreground" />
+            <p className="font-medium text-muted-foreground">Esta pasta está vazia</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Crie um mapa aqui ou arraste um mapa até ela.
+            </p>
+            <button
+              type="button"
+              onClick={openNewMap}
+              className="mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border px-4 text-sm font-medium hover:bg-muted"
+            >
+              <Plus size={15} /> Novo mapa nesta pasta
+            </button>
+          </>
+        )}
+      </div>
+    ) : view === "grid" ? (
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {filteredMaps.map((map) => (
+          <div
+            key={map.id}
+            {...dragProps(map)}
+            className={`group relative overflow-hidden rounded-2xl border bg-card transition hover:border-primary/50 hover:shadow-[var(--shadow-soft)] ${
+              mapDropTarget === map.id
+                ? "scale-[1.02] border-primary ring-4 ring-primary/20"
+                : "border-border"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => openMap(map)}
+              className="block w-full text-left"
+              aria-label={`Abrir ${map.title}`}
+            >
+              <div className="h-36 border-b border-border bg-muted/40 p-4">
+                <MapThumbnail nodes={map.nodes} edges={map.edges} className="h-full w-full" />
+              </div>
+              <div className="px-4 pb-3.5 pt-3 pr-20">
+                <h3 className="truncate font-semibold">{map.title}</h3>
+                <p className="mt-1 truncate text-xs text-muted-foreground">
+                  {plural(map.nodes.length, "ideia", "ideias")} ·{" "}
+                  {new Date(map.updatedAt).toLocaleDateString("pt-BR")}
+                  {folderLabel(map) && tab !== "folders" ? ` · ${folderLabel(map)}` : ""}
+                </p>
+              </div>
+            </button>
+            <div className="absolute bottom-3 right-2 flex items-center">{mapActions(map)}</div>
+          </div>
+        ))}
+      </div>
+    ) : (
+      <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="hidden grid-cols-[minmax(0,1fr)_160px_90px_110px_80px] items-center gap-3 border-b border-border px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid">
+          <span>Nome</span>
+          <span>Pasta</span>
+          <span>Ideias</span>
+          <span>Editado</span>
+          <span className="sr-only">Ações</span>
+        </div>
+        {filteredMaps.map((map) => (
+          <div
+            key={map.id}
+            {...dragProps(map)}
+            className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-2 last:border-b-0 hover:bg-muted/40 md:grid-cols-[minmax(0,1fr)_160px_90px_110px_80px] ${
+              mapDropTarget === map.id ? "bg-primary/10 ring-2 ring-inset ring-primary" : ""
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => openMap(map)}
+              className="flex min-w-0 items-center gap-3 py-1 text-left"
+            >
+              <span className="h-9 w-14 shrink-0 overflow-hidden rounded-lg border border-border bg-muted/40 p-1">
+                <MapThumbnail nodes={map.nodes} edges={map.edges} className="h-full w-full" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium">{map.title}</span>
+                <span className="block truncate text-xs text-muted-foreground md:hidden">
+                  {plural(map.nodes.length, "ideia", "ideias")} ·{" "}
+                  {new Date(map.updatedAt).toLocaleDateString("pt-BR")}
+                </span>
+              </span>
+            </button>
+            <span className="hidden truncate text-sm text-muted-foreground md:block">
+              {folderLabel(map) ?? "—"}
+            </span>
+            <span className="hidden text-sm text-muted-foreground md:block">
+              {map.nodes.length}
+            </span>
+            <span className="hidden text-sm text-muted-foreground md:block">
+              {new Date(map.updatedAt).toLocaleDateString("pt-BR")}
+            </span>
+            <div className="flex items-center justify-end">{mapActions(map)}</div>
+          </div>
+        ))}
+      </div>
+    );
 
   return (
-    <div className="min-h-dvh flex flex-col">
+    <div className="flex min-h-dvh flex-col bg-background">
       <Header />
-      <main className="flex-1">
-        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 px-4 py-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <aside className="rounded-3xl border border-border bg-card/90 p-4 shadow-[var(--shadow-soft)] lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
-            <div className="flex items-center justify-between gap-2 lg:mb-3">
-              {/* Phones: the whole panel collapses to this row so maps come first. */}
-              <button
-                type="button"
-                onClick={() => setOrganizationOpen((open) => !open)}
-                className="flex min-h-11 flex-1 items-center gap-2 text-left lg:pointer-events-none lg:min-h-0"
-                aria-expanded={organizationOpen}
-              >
-                <h2 className="text-sm font-semibold">Pastas</h2>
-                {folders.length > 0 && (
-                  <span className="text-xs text-muted-foreground lg:hidden">
-                    ({folders.length})
-                  </span>
-                )}
-                <ChevronDown
-                  size={16}
-                  className={`ml-auto text-muted-foreground transition-transform lg:hidden ${organizationOpen ? "rotate-180" : ""}`}
-                />
-              </button>
-              <button
-                type="button"
-                onClick={openCreateFolderModal}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted pointer-coarse:min-h-11"
-                title={
-                  currentFolderName ? `Nova pasta dentro de “${currentFolderName}”` : "Nova pasta"
+      <input
+        ref={importInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          setGalleryOpen(false);
+          if (file) void importMapFile(file);
+        }}
+      />
+      <main className="relative flex-1">
+        <div
+          aria-hidden
+          className="home-dots pointer-events-none absolute inset-x-0 top-0 h-[440px]"
+        />
+
+        {/* ── Create: greeting, one box and a few starting points ── */}
+        <section className="relative mx-auto w-full max-w-3xl px-4 pb-6 pt-10 text-center sm:pt-16">
+          <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
+            Olá{firstName ? `, ${firstName}` : ""}!
+          </h1>
+          <p className="mt-2 text-lg font-medium text-muted-foreground sm:text-xl">
+            O que você quer estudar hoje?
+          </p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              createFromDraft();
+            }}
+            className="mx-auto mt-7 max-w-2xl rounded-2xl border border-border bg-card p-3 text-left shadow-[var(--shadow-soft)] transition focus-within:border-primary/60 focus-within:ring-4 focus-within:ring-primary/10"
+          >
+            <textarea
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  createFromDraft();
                 }
+              }}
+              rows={3}
+              maxLength={20000}
+              placeholder="Escreva o tema do mapa, ou cole uma lista de tópicos: a primeira linha vira a ideia central e as outras, os ramos."
+              aria-label="Tema do novo mapa"
+              className="w-full resize-none bg-transparent px-2 py-1.5 text-[15px] leading-relaxed outline-none placeholder:text-muted-foreground/80"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
+                title="Criar a partir de um mapa ou pasta exportados em JSON"
               >
-                <Plus size={12} /> Pasta
+                <Upload size={14} /> Importar arquivo
+              </button>
+              <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">
+                Enter cria o mapa · Shift+Enter pula linha
+              </span>
+              <button
+                type="submit"
+                disabled={!draft.trim()}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground pointer-coarse:h-11 pointer-coarse:w-11 ml-auto sm:ml-0"
+                aria-label="Criar mapa"
+                title="Criar mapa"
+              >
+                <ArrowRight size={17} />
               </button>
             </div>
+          </form>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {SUGGESTIONS.map((suggestion) => (
+              <button
+                key={suggestion.template}
+                type="button"
+                onClick={() =>
+                  void createMap(suggestion.template, draft.trim().split("\n")[0] ?? "")
+                }
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-card/80 px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground pointer-coarse:min-h-11"
+              >
+                {suggestion.icon} {suggestion.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={openNewMap}
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-card/80 px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground pointer-coarse:min-h-11"
+            >
+              <LayoutTemplate size={13} /> Ver todos os modelos
+            </button>
+          </div>
+        </section>
 
-            <div className={organizationOpen ? "mt-4 lg:mt-0" : "hidden lg:block"}>
-              <FolderTree
-                folders={folders}
-                selectedId={selectedFolderId}
-                onSelect={setSelectedFolderId}
-                expanded={expandedFolders}
-                onToggle={toggleFolder}
-                dragged={dragged}
-                onDragChange={setDragged}
-                onMoveMap={(mapId, folderId) => {
-                  const map = maps.find((entry) => entry.id === mapId);
-                  if (map && map.folderId !== folderId) void moveMapHandler(map, folderId);
-                }}
-                onMoveFolder={(folderId, parentId) => void moveFolder(folderId, parentId)}
-                renamingId={renamingFolderId}
-                onRenamingChange={setRenamingFolderId}
-                onRename={(folder, name) => void renameFolder(folder, name)}
-                onCreateSubfolder={(parentId) => void createFolderInline(parentId)}
-                onExport={exportFolder}
-                onDelete={setConfirmDeleteFolder}
-              />
-              {maps.length > 1 && (
-                <p className="mt-3 hidden text-xs leading-relaxed text-muted-foreground pointer-fine:block">
-                  Dica: arraste um mapa até uma pasta para guardá-lo, ou sobre outro mapa para criar
-                  uma pasta com os dois.
-                </p>
-              )}
+        {maps.length > 0 && (
+          <div className="relative mx-auto flex w-full max-w-2xl items-center gap-4 px-4 py-3">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-base font-medium text-muted-foreground sm:text-lg">
+              ou continue de onde parou.
+            </span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        )}
 
-              {favoriteMaps.length > 0 && (
-                <div className="mt-5 border-t border-border pt-4">
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    Favoritos
-                  </h3>
-                  <div className="space-y-1">
-                    {favoriteMaps.map((map) => (
-                      <button
-                        key={map.id}
-                        type="button"
-                        onClick={() => navigate({ to: "/editor/$id", params: { id: map.id } })}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-muted pointer-coarse:min-h-11"
-                      >
-                        <Star size={14} className="shrink-0 fill-current text-amber-500" />
-                        <span className="truncate">{map.title}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </aside>
+        {/* ── Library ── */}
+        <section className="relative mx-auto w-full max-w-6xl px-4 pb-16 pt-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto text-xl font-semibold tracking-tight sm:text-2xl">
+              Minha biblioteca
+            </h2>
+            {searchOpen || search ? (
+              <label className="relative order-last w-full sm:order-none sm:w-64">
+                <Search
+                  size={15}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                />
+                <input
+                  autoFocus
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setSearch("");
+                      setSearchOpen(false);
+                    }
+                  }}
+                  placeholder="Buscar mapas"
+                  aria-label="Buscar mapas pelo nome"
+                  className="w-full rounded-xl border border-border bg-card py-2 pl-9 pr-9 text-sm outline-none focus:ring-2 focus:ring-ring"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setSearchOpen(false);
+                  }}
+                  className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted"
+                  aria-label="Fechar busca"
+                >
+                  <X size={14} />
+                </button>
+              </label>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:h-11 pointer-coarse:w-11"
+                aria-label="Buscar mapas"
+                title="Buscar mapas"
+              >
+                <Search size={17} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => chooseView(view === "grid" ? "list" : "grid")}
+              className="hidden h-9 w-9 place-items-center sm:grid rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:h-11 pointer-coarse:w-11"
+              aria-label={view === "grid" ? "Ver em lista" : "Ver em grade"}
+              title={view === "grid" ? "Ver em lista" : "Ver em grade"}
+            >
+              {view === "grid" ? <List size={17} /> : <LayoutGrid size={17} />}
+            </button>
+            <NewMenu
+              onBlank={() => void createMap("blank")}
+              onTemplate={openNewMap}
+              onImport={() => importInputRef.current?.click()}
+              onFolder={() => {
+                setTab("folders");
+                openCreateFolderModal();
+              }}
+            />
+          </div>
 
-          <section className="min-w-0 rounded-3xl border border-border bg-card/90 p-5 shadow-[var(--shadow-soft)]">
-            <div className="mb-5 empty:hidden">
+          <div
+            role="tablist"
+            aria-label="Biblioteca"
+            className="mt-4 flex gap-5 overflow-x-auto overflow-y-hidden border-b border-border [scrollbar-width:none]"
+          >
+            {tabs.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === entry.id}
+                onClick={() => setTab(entry.id)}
+                className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors pointer-coarse:min-h-11 ${
+                  tab === entry.id
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {entry.icon} {entry.label}
+                {entry.count ? (
+                  <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground">
+                    {entry.count}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-5 space-y-4">
+            <div className="empty:hidden">
               <RenewalBanner />
             </div>
-            <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-              <div className="min-w-0">
-                {breadcrumbs.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <UpgradeBanner />
+
+            {loadingMaps ? (
+              <div
+                className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+                aria-label="Carregando mapas"
+              >
+                {[0, 1, 2].map((index) => (
+                  <div key={index} className="h-52 animate-pulse rounded-2xl bg-muted" />
+                ))}
+              </div>
+            ) : tab === "folders" ? (
+              <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
+                <aside className="self-start rounded-2xl border border-border bg-card p-4 lg:sticky lg:top-4">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">Pastas</h3>
+                    <button
+                      type="button"
+                      onClick={openCreateFolderModal}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted pointer-coarse:min-h-11"
+                      title={
+                        currentFolderName
+                          ? `Nova pasta dentro de “${currentFolderName}”`
+                          : "Nova pasta"
+                      }
+                    >
+                      <Plus size={12} /> Pasta
+                    </button>
+                  </div>
+                  <FolderTree
+                    folders={folders}
+                    selectedId={selectedFolderId}
+                    onSelect={setSelectedFolderId}
+                    expanded={expandedFolders}
+                    onToggle={toggleFolder}
+                    dragged={dragged}
+                    onDragChange={setDragged}
+                    onMoveMap={(mapId, folderId) => {
+                      const map = maps.find((entry) => entry.id === mapId);
+                      if (map && map.folderId !== folderId) void moveMapHandler(map, folderId);
+                    }}
+                    onMoveFolder={(folderId, parentId) => void moveFolder(folderId, parentId)}
+                    renamingId={renamingFolderId}
+                    onRenamingChange={setRenamingFolderId}
+                    onRename={(folder, name) => void renameFolder(folder, name)}
+                    onCreateSubfolder={(parentId) => void createFolderInline(parentId)}
+                    onExport={exportFolder}
+                    onDelete={setConfirmDeleteFolder}
+                  />
+                  {maps.length > 1 && (
+                    <p className="mt-3 hidden text-xs leading-relaxed text-muted-foreground pointer-fine:block">
+                      Dica: arraste um mapa até uma pasta para guardá-lo, ou sobre outro mapa para
+                      criar uma pasta com os dois.
+                    </p>
+                  )}
+                </aside>
+                <div className="min-w-0">
+                  <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                     <button
                       type="button"
                       onClick={() => setSelectedFolderId(null)}
-                      className="hover:text-foreground pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                      className={`hover:text-foreground ${selectedFolderId ? "" : "font-semibold text-foreground"}`}
                     >
-                      Meus mapas
+                      Todos os mapas
                     </button>
                     {breadcrumbs.map((folder) => (
                       <span key={folder.id} className="inline-flex items-center gap-2">
-                        <ChevronRight size={12} />
+                        <ChevronRight size={13} />
                         <button
                           type="button"
                           onClick={() => setSelectedFolderId(folder.id)}
-                          className="hover:text-foreground pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                          className={`hover:text-foreground ${folder.id === selectedFolderId ? "font-semibold text-foreground" : ""}`}
                         >
                           {folder.name}
                         </button>
                       </span>
                     ))}
+                    <span className="ml-auto text-xs">
+                      {plural(filteredMaps.length, "mapa", "mapas")}
+                    </span>
                   </div>
-                )}
-                <h1 className="mt-1 truncate text-3xl font-bold tracking-tight">
-                  {currentFolderName ?? "Meus mapas"}
-                </h1>
-                {!loadingMaps && maps.length > 0 && (
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {plural(filteredMaps.length, "mapa", "mapas")}
-                    {search.trim() ? " encontrados" : ""}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <PlanUsageBadge />
-                {maps.length > 0 && (
-                  <label className="relative order-last block w-full sm:order-none sm:w-auto sm:min-w-[220px]">
-                    <Search
-                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                      size={16}
-                    />
-                    <input
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Buscar mapas"
-                      aria-label="Buscar mapas pelo nome"
-                      className="w-full rounded-xl border border-border bg-background px-10 py-2.5 text-sm outline-none focus:ring-2 focus:ring-ring"
-                    />
-                  </label>
-                )}
-                <input
-                  ref={importInputRef}
-                  type="file"
-                  accept="application/json,.json"
-                  className="hidden"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    setShowMapModal(false);
-                    if (file) void importMapFile(file);
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={openNewMap}
-                  className="ml-auto inline-flex items-center gap-2 rounded-xl bg-[image:var(--gradient-hero)] px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 pointer-coarse:min-h-11 sm:ml-0"
-                >
-                  <Plus size={18} /> Novo mapa
-                </button>
-              </div>
-            </div>
-
-            {loadingMaps ? (
-              <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-border bg-background/60 py-24 text-muted-foreground">
-                <div className="h-10 w-10 animate-pulse rounded-2xl bg-[image:var(--gradient-hero)] opacity-60" />
-                <span className="text-sm">Carregando mapas...</span>
-              </div>
-            ) : maps.length === 0 ? (
-              /* ── Welcome screen for first-time users ── */
-              <div className="flex flex-col items-center px-4 py-10">
-                <div className="mb-3 inline-grid h-14 w-14 place-items-center rounded-3xl bg-[image:var(--gradient-hero)] text-primary-foreground shadow-lg">
-                  <Sparkles size={26} />
+                  {mapsContent}
                 </div>
-                <h2 className="mb-1 text-center text-2xl font-bold tracking-tight">
-                  Olá, {user?.name?.split(" ")[0]}! Vamos criar seu primeiro mapa?
-                </h2>
-                <p className="mb-8 text-center text-sm text-muted-foreground">
-                  Escolha um ponto de partida. Dá para mudar tudo depois.
-                </p>
-                <div className="grid w-full max-w-2xl gap-3 sm:grid-cols-2">
-                  {TEMPLATES.map((tpl) => (
-                    <TemplateCard
-                      key={tpl.id}
-                      template={tpl}
-                      onClick={() => void createMap(tpl.id)}
-                    />
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => importInputRef.current?.click()}
-                  className="mt-6 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
-                >
-                  <Upload size={14} /> Já tem um mapa exportado? Importar arquivo JSON
-                </button>
-              </div>
-            ) : filteredMaps.length === 0 ? (
-              <div className="rounded-2xl border-2 border-dashed border-border px-4 py-16 text-center text-sm text-muted-foreground">
-                <FileText className="mx-auto mb-3" />
-                {search.trim() ? (
-                  <>
-                    Nenhum mapa com “{search.trim()}”.{" "}
-                    <button
-                      type="button"
-                      onClick={() => setSearch("")}
-                      className="font-medium text-primary hover:underline"
-                    >
-                      Limpar busca
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    Esta pasta está vazia. Crie um mapa aqui ou arraste um mapa até ela.
-                    <div className="mt-4">
-                      <button
-                        type="button"
-                        onClick={openNewMap}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 font-medium text-foreground hover:bg-muted"
-                      >
-                        <Plus size={14} /> Novo mapa nesta pasta
-                      </button>
-                    </div>
-                  </>
-                )}
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {filteredMaps.map((map) => (
-                  <div
-                    key={map.id}
-                    draggable
-                    onDragStart={(event) => {
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", map.title);
-                      setDragged({ type: "map", id: map.id });
-                    }}
-                    onDragEnd={() => {
-                      setDragged(null);
-                      setMapDropTarget(null);
-                    }}
-                    onDragOver={(event) => {
-                      if (dragged?.type !== "map" || dragged.id === map.id) return;
-                      event.preventDefault();
-                      setMapDropTarget(map.id);
-                    }}
-                    onDragLeave={() =>
-                      setMapDropTarget((current) => (current === map.id ? null : current))
-                    }
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      setMapDropTarget(null);
-                      const source =
-                        dragged?.type === "map"
-                          ? maps.find((entry) => entry.id === dragged.id)
-                          : null;
-                      setDragged(null);
-                      if (!source || source.id === map.id) return;
-                      // Like app icons on a phone: dropping a map on another groups both in a new folder.
-                      void createFolderInline(map.folderId ?? null, [map, source]);
-                    }}
-                    className={`group flex items-start gap-2 rounded-2xl border bg-background/70 p-4 transition hover:border-primary/60 hover:shadow-[var(--shadow-soft)] ${
-                      mapDropTarget === map.id
-                        ? "border-primary ring-4 ring-primary/20 scale-[1.02]"
-                        : "border-border"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => navigate({ to: "/editor/$id", params: { id: map.id } })}
-                      className="min-w-0 flex-1 py-1 text-left"
-                    >
-                      <h3 className="truncate font-semibold">{map.title}</h3>
-                      <p className="mt-1.5 text-xs text-muted-foreground">
-                        {plural(map.nodes.length, "ideia", "ideias")} · editado em{" "}
-                        {new Date(map.updatedAt).toLocaleDateString("pt-BR")}
-                        {!selectedFolderId && map.folderId && folderMap.get(map.folderId) && (
-                          <span className="mt-1 flex items-center gap-1">
-                            <Folder size={12} /> {folderMap.get(map.folderId)?.name}
-                          </span>
-                        )}
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void toggleFavorite(map)}
-                      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors pointer-coarse:h-11 pointer-coarse:w-11 ${map.isFavorite ? "text-amber-500" : "text-muted-foreground hover:text-amber-500"}`}
-                      title={map.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}
-                      aria-label={
-                        map.isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"
-                      }
-                      aria-pressed={map.isFavorite}
-                    >
-                      <Star size={16} className={map.isFavorite ? "fill-current" : ""} />
-                    </button>
-                    <MapCardMenu
-                      onRename={() => setMapToRename(map)}
-                      onMove={() => setMapToMove(map)}
-                      onDelete={() => setConfirmDeleteMap(map)}
-                    />
-                  </div>
-                ))}
-              </div>
+              mapsContent
             )}
-          </section>
-        </div>
+          </div>
+        </section>
       </main>
 
-      <Dialog open={showMapModal} onOpenChange={setShowMapModal}>
-        <DialogContent className="rounded-3xl">
-          <DialogHeader>
-            <DialogTitle>Novo mapa</DialogTitle>
-            <DialogDescription>
-              {currentFolderName
-                ? `Escolha um ponto de partida. O mapa fica na pasta “${currentFolderName}”.`
-                : "Escolha um ponto de partida. Dá para mudar tudo depois."}
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void createMap(template, title);
-            }}
-            className="space-y-4"
-          >
-            <input
-              autoFocus
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="Nome do mapa (opcional)"
-              aria-label="Nome do mapa"
-              maxLength={120}
-              className="w-full rounded-xl border border-border bg-input px-3 py-2.5 outline-none focus:ring-2 focus:ring-ring"
-            />
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Modelo">
-              {TEMPLATES.map((tpl) => (
-                <TemplateCard
-                  key={tpl.id}
-                  template={tpl}
-                  compact
-                  selected={template === tpl.id}
-                  onClick={() => setTemplate(tpl.id)}
-                />
-              ))}
-            </div>
-            <DialogFooter className="items-center gap-2 sm:justify-between">
-              <button
-                type="button"
-                onClick={() => importInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-                title="Criar a partir de um mapa ou pasta exportados em JSON"
-              >
-                <Upload size={15} /> Importar arquivo
-              </button>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowMapModal(false)}
-                  className="rounded-xl px-4 py-2 hover:bg-muted"
-                >
-                  Cancelar
-                </button>
-                <button className="rounded-xl bg-[image:var(--gradient-hero)] px-4 py-2 font-medium text-primary-foreground">
-                  Criar mapa
-                </button>
-              </div>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <TemplateGallery
+        open={galleryOpen}
+        onOpenChange={setGalleryOpen}
+        onUse={(entry) => void applyTemplate(entry)}
+      />
 
       <NameDialog
         open={Boolean(mapToRename)}
@@ -1073,37 +1261,74 @@ function flattenFolders(
   ]);
 }
 
-function TemplateCard({
-  template,
-  onClick,
-  compact = false,
-  selected = false,
+/** "+ Novo": blank map, template gallery, import and new folder, like MindMeister's menu. */
+function NewMenu({
+  onBlank,
+  onTemplate,
+  onImport,
+  onFolder,
 }: {
-  template: (typeof TEMPLATES)[number];
-  onClick: () => void;
-  compact?: boolean;
-  selected?: boolean;
+  onBlank: () => void;
+  onTemplate: () => void;
+  onImport: () => void;
+  onFolder: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as globalThis.Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const item =
+    "flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-muted pointer-coarse:min-h-11";
+  const run = (action: () => void) => () => {
+    setOpen(false);
+    action();
+  };
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      role={compact ? "radio" : undefined}
-      aria-checked={compact ? selected : undefined}
-      className={`group flex items-center gap-3 rounded-2xl border text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-        compact ? "p-3" : "bg-card/80 p-4 shadow-sm hover:shadow-[var(--shadow-soft)]"
-      } ${selected ? "border-primary bg-primary/10" : "border-border hover:border-primary/50"}`}
-    >
-      <span
-        className={`inline-grid shrink-0 place-items-center rounded-xl bg-gradient-to-br ${template.color} text-white shadow ${compact ? "h-9 w-9" : "h-11 w-11"}`}
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 pointer-coarse:min-h-11"
+        aria-haspopup="menu"
+        aria-expanded={open}
       >
-        {template.icon}
-      </span>
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold">{template.title}</span>
-        <span className="block text-xs leading-relaxed text-muted-foreground">{template.desc}</span>
-      </span>
-    </button>
+        <Plus size={16} /> Novo
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-xl border border-border bg-card p-1.5 shadow-lg"
+        >
+          <button type="button" role="menuitem" onClick={run(onBlank)} className={item}>
+            <Network size={15} className="text-muted-foreground" /> Novo mapa em branco
+          </button>
+          <button type="button" role="menuitem" onClick={run(onTemplate)} className={item}>
+            <LayoutTemplate size={15} className="text-muted-foreground" /> A partir de um modelo
+          </button>
+          <div className="my-1 h-px bg-border" />
+          <button type="button" role="menuitem" onClick={run(onImport)} className={item}>
+            <Upload size={15} className="text-muted-foreground" /> Importar arquivo
+          </button>
+          <button type="button" role="menuitem" onClick={run(onFolder)} className={item}>
+            <FolderPlus size={15} className="text-muted-foreground" /> Nova pasta
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

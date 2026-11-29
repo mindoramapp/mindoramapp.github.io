@@ -3,6 +3,7 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { InstallInvitation } from "@/features/pwa/InstallInvitation";
+import { UpgradeDialog } from "@/features/subscriptions";
 import { supabase } from "@/lib/supabase";
 
 const AUTH_FEEDBACK_KEY = "mindora-auth-feedback";
@@ -200,6 +201,7 @@ function RootComponent() {
     <>
       <Outlet />
       <Toaster richColors position="top-right" />
+      <UpgradeDialog />
       <InstallInvitation />
     </>
   );

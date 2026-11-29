@@ -1,5 +1,6 @@
 // Mind map repository with Supabase persistence and local migration fallback
-import { applyMapLayout, type MapLayout } from "@/lib/layout";
+import { applyMapLayout, layoutTree, orientationOf, type MapLayout } from "@/lib/layout";
+import { parseOutline, type OutlineItem } from "@/features/editor/branches";
 import type { Edge, Node } from "reactflow";
 import type { EdgeShape, NodeAppearance, NodeBox, ThemePresetId } from "@/features/editor/themes";
 import { supabase } from "@/lib/supabase";
@@ -998,6 +999,67 @@ export const createMapFromTemplate = (
   templateId: TemplateId,
   options?: { folderId?: string | null },
 ): MindMap => withNewMapStyle(buildTemplateMap(owner, templateId, options));
+
+/** Template map with real positions (both sides already laid out), for previews. */
+export const templatePreview = (templateId: TemplateId, layout?: MapLayout): MindMap => {
+  const map = createMapFromTemplate({ id: "preview", email: "" }, templateId);
+  return withLayout(map, layout);
+};
+
+/** Applies a map shape (one side, both sides, org chart) and lays the tree out for it. */
+function withLayout(map: MindMap, layout?: MapLayout): MindMap {
+  const root = map.nodes.find((node) => node.data.isRoot);
+  const shape = layout ?? root?.data.layout ?? "right";
+  const nodes = map.nodes.map((node) =>
+    node.data.isRoot ? { ...node, data: { ...node.data, layout: shape } } : node,
+  );
+  const edges = applyMapLayout(nodes, map.edges, shape);
+  const laidOut = layoutTree(nodes, edges, orientationOf(shape));
+  return { ...map, nodes: laidOut.nodes, edges: laidOut.edges };
+}
+
+/**
+ * New map from what the person typed on the home screen. One line names the central idea; a
+ * pasted list makes its first line the central idea and the other lines (and their indented
+ * lines) its branches.
+ */
+export const createMapFromOutline = (
+  owner: MapOwner,
+  text: string,
+  options?: { folderId?: string | null; layout?: MapLayout },
+): MindMap => {
+  const items = parseOutline(text);
+  const base = createMapFromTemplate(owner, "blank", options);
+  if (!items.length) return withLayout(base, options?.layout);
+
+  const [first, ...rest] = items;
+  const title = first.label.slice(0, 120);
+  const branches: OutlineItem[] = [...first.children, ...rest];
+  const nodes: MindMap["nodes"] = base.nodes.map((node) =>
+    node.data.isRoot ? { ...node, data: { ...node.data, label: first.label } } : node,
+  );
+  const edges: MindMap["edges"] = [];
+  const add = (item: OutlineItem, parentId: string) => {
+    const id = crypto.randomUUID();
+    nodes.push({
+      id,
+      type: "mind",
+      position: { x: 0, y: 0 },
+      data: { label: item.label, kind: "text" },
+    });
+    edges.push({
+      id: `e-${parentId}-${id}`,
+      source: parentId,
+      target: id,
+      sourceHandle: "source-right",
+      targetHandle: "target-left",
+      data: { kind: "tree", treeSide: "right" },
+    });
+    item.children.forEach((child) => add(child, id));
+  };
+  branches.forEach((item) => add(item, "root"));
+  return withLayout({ ...base, title, nodes, edges }, options?.layout);
+};
 
 export const createFolder = (
   owner: MapOwner,

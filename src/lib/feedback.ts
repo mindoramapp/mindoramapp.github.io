@@ -1,7 +1,7 @@
 // Consistent user feedback for failed actions: plan-limit refusals become a friendly warning with
 // the actual limit; anything else is logged and shown as a generic, non-technical error.
 import { toast } from "sonner";
-import { asPlanLimitError, limitOf, useEntitlements } from "@/features/subscriptions";
+import { asPlanLimitError, limitOf, useEntitlements, useUpgrade } from "@/features/subscriptions";
 
 /**
  * True when the database doesn't have a function/table the app calls — i.e. a migration in
@@ -17,7 +17,9 @@ export const reportActionError = (error: unknown, fallbackMessage: string) => {
   if (planLimit) {
     const entitlements = useEntitlements.getState().entitlements;
     const limit = entitlements ? limitOf(entitlements, planLimit.limitKey) : null;
-    toast.warning(planLimit.friendlyMessage(limit), { description: planLimit.hint() });
+    // A limit is the best moment to show what the paid plan gives, so it opens the upgrade
+    // window instead of a passing warning.
+    useUpgrade.getState().open(planLimit.limitKey, limit);
     return;
   }
 

@@ -4,3 +4,7 @@ export * from "./planLimitError";
 export { fetchPlans } from "./api";
 export { useEntitlements } from "./useEntitlements";
 export { PlanUsageBadge } from "./components/PlanUsageBadge";
+export * from "./upgrade";
+export { UpgradeDialog } from "./components/UpgradeDialog";
+export { UpgradeBanner } from "./components/UpgradeBanner";
+export { UpgradePill } from "./components/UpgradePill";

@@ -67,3 +67,73 @@ cartões.
   dois lados.
 - **Dicas**: com menos de 8 tópicos, o tópico selecionado mostra "Tab cria um tópico filho ·
   Enter cria um tópico irmão" (só com mouse); o menu de contexto mostra os atalhos.
+
+## Segunda exploração (29/11/2026): início, telas e como eles vendem
+
+Conta gratuita, com perfil "Educação" escolhido na tela de boas-vindas. Um mapa de teste foi
+criado e mandado para a lixeira no fim; a conta voltou a 0 de 3 mapas.
+
+### Tela inicial (`/app/home`)
+
+- Barra de cima só com a marca à esquerda e o avatar à direita. Não há menu lateral.
+- **Saudação grande**: "Olá, Gabriel!" (48 px, peso 700) e, embaixo, "O que você quer criar?"
+  (20 px, peso 500, lavanda `#8A8AAB`).
+- **Caixa de criação**: campo grande (638 × 148 px) para descrever o mapa ou enviar um documento
+  (IA), com "+" para anexar e uma seta para enviar. Embaixo, **pílulas de sugestão** (fundo
+  `#F9F9FF`, fio lavanda): "Ter ideias", "Planejar um roadmap"…
+- Uma linha com "**ou retome exatamente de onde parou.**" separa a criação da biblioteca.
+- **Minha biblioteca** (24 px, peso 600): lupa, alternância grade/lista e botão azul "+ Novo"
+  (36 px, raio 8). Abas com ícone: Recentes, Favoritos, Mapas mentais, Quadros brancos,
+  Compartilhados comigo, Publicados e Lixeira (esta com o selo de plano pago).
+- **Lista** (padrão): colunas Nome, Dono, Acesso, Modificado, caixa de seleção e "⋯" por linha.
+  **Grade**: cartões com a miniatura do mapa, o nome, o avatar e a data.
+- Fundo com pontilhado suave no alto e um brilho lavanda no canto.
+- "+ Novo" abre: Novo mapa mental, Novo quadro branco, A partir de modelos, Importar e Importar
+  diagrama Mermaid.
+- **Galeria de modelos** ("Começar"): categorias à esquerda (Destaque, Gerenciamento de projetos,
+  Negócios e metas, Educação e Notas, Recursos Humanos, Brainstorming, Marketing, Layout), busca
+  no alto, cartões com miniatura. Ao passar o mouse aparecem "Visualizar" e "Usar modelo".
+  "Visualizar" abre o modelo de verdade, navegável, com setas para o anterior e o próximo, uma
+  descrição e "Usar modelo". Os modelos de Educação são: Cornell, Preparação para prova, Plano de
+  aula, 7 E's, Redação de 5 parágrafos, Ementa e Ata de reunião.
+
+### Editor (o que não estava na primeira exploração)
+
+- Menu "⋯" do mapa: Duplicar, Ajuda (Atalhos do teclado, Central de ajuda, Contate-nos),
+  Novidades e Mover para a lixeira.
+- **Atalhos do teclado**: janela em duas colunas, por grupos (Geral, Formate e edite, Mova e
+  reorganize, Navegue e selecione, Corte e cole, Editor de mapas), com as teclas desenhadas como
+  teclas.
+- **Vistas** (canto de baixo): Vista do mapa, **Esboço** (o mapa vira um documento com títulos,
+  marcadores e setas para recolher, com dicas "Enter para criar tópicos" e "Shift+Tab para
+  remover o recuo") e **Modo Foco**.
+- **Mostrar detalhe**: um controle deslizante que mostra o mapa até o nível 1, 2, 3…
+- **Versões**: painel à direita com a linha do tempo das alterações.
+- **Apresentar**: cada tópico vira um slide; a câmera dá zoom de tópico em tópico (← → e Esc).
+- **Busca**: substitui a barra do canto, com filtros Todos, Tópicos, Comentários e Notas.
+- **Compartilhar**: convite por e-mail e link com níveis de acesso; o botão ao lado abre
+  configurações, liga ou desliga o link e "Publicar no Universo".
+- Estilo do texto: quatro estilos prontos ("Abc"), negrito, itálico, tamanhos e cores do tema.
+
+### Como eles levam o usuário a assinar
+
+1. **Logo depois do cadastro**, uma janela "Amplie sua experiência com mapas mentais" lista o que o
+   plano pago dá (mapas ilimitados, anexos e imagens, imprimir e exportar, versões antigas,
+   restaurar mapas excluídos) com "Faça upgrade agora" e "Comparar planos".
+2. **Faixa fixa na biblioteca**: "Faça upgrade agora para obter mapas mentais ilimitados", com uma
+   barra em 3 partes ("0 de 3 mapas mentais gratuitos usados") e o botão "Faça upgrade agora".
+3. **Botão sempre visível no editor**: a pílula "Faça upgrade agora" fica ao lado do nome do mapa.
+4. **Recursos pagos à mostra, mas trancados**: Lixeira, Exportar, Imprimir, Exportar apresentação,
+   Cores personalizadas e Versões aparecem nos menus com um selo; clicar abre direto o checkout.
+5. **Aversão à perda**: ao mandar um mapa para a lixeira, o aviso diz que ele só volta assinando.
+6. **Limite simples de entender**: 3 mapas no grátis. O resto do editor é liberado, então a pessoa
+   se apega antes de bater no limite.
+7. **Página de preços**: três planos (Personal US$ 3,50, Pro US$ 6, Business US$ 12 por mês),
+   anual com "economize até 22%", o do meio destacado com uma faixa, tabela completa de recursos e
+   perguntas frequentes (inclusive desconto para estudantes).
+
+### O que o Mindora tinha (29/11)
+
+Planos prontos (Free com 5 mapas, Estudante R$ 9,90, semestral R$ 49,90 e Pro R$ 19,90) e Pix, mas
+o convite para assinar quase não aparecia: um selo pequeno de uso, um aviso rápido (toast) ao bater
+no limite e o item "Planos" no menu da conta.

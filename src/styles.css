@@ -191,6 +191,24 @@ select optgroup {
 }
 
 @layer utilities {
+  /* Home screen: faint dots behind the greeting that fade out downwards, plus a lavender glow. */
+  .home-dots {
+    background-image:
+      radial-gradient(
+        circle at 85% 0%,
+        color-mix(in oklab, var(--color-primary) 10%, transparent),
+        transparent 45%
+      ),
+      radial-gradient(
+        color-mix(in oklab, var(--color-muted-foreground) 26%, transparent) 1px,
+        transparent 1.2px
+      );
+    background-size:
+      100% 100%,
+      22px 22px;
+    mask-image: linear-gradient(to bottom, black 35%, transparent);
+  }
+
   .landing-grid {
     background-image:
       linear-gradient(

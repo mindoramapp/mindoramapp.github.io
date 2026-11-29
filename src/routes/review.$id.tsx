@@ -1,11 +1,12 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { GraduationCap } from "lucide-react";
+import { GraduationCap, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Header } from "@/components/Header";
 import { useRequireAppAccess } from "@/features/auth/useRequireAppAccess";
 import { canReviewMap, loadReviewStates, ReviewSession, type ReviewState } from "@/features/review";
 import { getMap, type MindMap } from "@/store/maps";
+import { useUpgrade } from "@/features/subscriptions";
 
 export const Route = createFileRoute("/review/$id")({
   head: () => ({ meta: [{ title: "Revisão - Mindora" }] }),
@@ -70,12 +71,13 @@ function ReviewPage() {
               mapas, e o progresso deste fica guardado.
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <Link
-                to="/plans"
-                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground"
+              <button
+                type="button"
+                onClick={() => useUpgrade.getState().open("review")}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[image:var(--gradient-hero)] px-5 text-sm font-semibold text-primary-foreground"
               >
-                Ver planos
-              </Link>
+                <Sparkles size={16} /> Fazer upgrade
+              </button>
               <Link
                 to="/editor/$id"
                 params={{ id }}

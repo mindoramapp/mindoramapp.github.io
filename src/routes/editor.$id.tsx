@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/store/auth";
 import { Header } from "@/components/Header";
+import { UpgradePill } from "@/features/subscriptions";
 import { MindMapEditor, type SaveStatus } from "@/components/MindMapEditor";
 import { getMap, type MindMap } from "@/store/maps";
 import { withNewerDraft } from "@/features/editor/draftBackup";
@@ -267,6 +268,7 @@ function EditorPage() {
         )}
         <MapTitle title={map.title} onRename={(title) => setMap({ ...map, title })} />
         <SaveIndicator status={saveStatus} />
+        <UpgradePill />
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <button

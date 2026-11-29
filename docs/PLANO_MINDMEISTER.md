@@ -75,3 +75,20 @@ Ordem por facilidade de uso ganha dividida pelo esforço.
 - Migrações da Fase 3 são coladas no SQL Editor do Supabase pelo usuário, como as anteriores.
 - O plano Free continua simples. Compartilhar com edição e IA ficam como vantagem dos planos pagos.
 - Publicar (push na `main`) só depois da sua confirmação.
+
+## Fase 4: tela inicial e funil de assinatura (29/11/2026)
+
+Referência: `docs/REFERENCIA_MINDMEISTER.md`, seção "Segunda exploração".
+
+1. **Funil de upgrade** (a prioridade, porque é o que gera receita):
+   - janela "Estude sem limites" quando o usuário bate num limite (mapas, ideias, pastas, revisão),
+     no lugar do aviso rápido, com o que o plano pago dá, o preço e "Fazer upgrade";
+   - faixa fixa na biblioteca para quem está no Free, com a barra "N de 5 mapas grátis usados";
+   - pílula "Fazer upgrade" no editor, ao lado do nome do mapa, só no Free;
+   - lembrete quando falta 1 mapa para o limite, no máximo uma vez por semana.
+2. **Tela inicial** no estilo deles: saudação, caixa "O que você quer estudar?" (o texto vira a ideia
+   central; uma lista colada vira os ramos), pílulas de modelos, "ou continue de onde parou",
+   biblioteca com abas (Recentes, Favoritos, Pastas), grade com miniatura ou lista, "+ Novo" com
+   menu e galeria de modelos com prévia.
+3. Depois: vista Esboço, "Mostrar até o nível N", apresentação, janela de atalhos em duas colunas,
+   barras nos cantos do editor e recursos pagos trancados nos menus (decisão de negócio: quais).
