@@ -25,5 +25,11 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": "off",
     },
   },
+  {
+    // TanStack route files export `Route` and keep the page component local on purpose; the
+    // router plugin handles their hot reload. react-refresh 0.5 started flagging that pattern.
+    files: ["src/routes/**/*.tsx"],
+    rules: { "react-refresh/only-export-components": "off" },
+  },
   eslintPluginPrettier,
 );
