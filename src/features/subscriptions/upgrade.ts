@@ -95,21 +95,21 @@ export function upgradeCopy(
     case "max_maps":
       return {
         title: limit
-          ? `Você usou os ${limit} mapas do seu plano`
+          ? `Você usou os ${limit.toLocaleString("pt-BR")} mapas do seu plano`
           : "Você chegou ao limite de mapas",
         body: `Seus mapas continuam aqui. Com o ${planName} você cria muito mais e estuda sem parar.`,
       };
     case "max_nodes_per_map":
       return {
         title: limit
-          ? `Este mapa chegou a ${limit} ideias`
+          ? `Este mapa chegou a ${limit.toLocaleString("pt-BR")} ideias`
           : "Este mapa chegou ao limite de ideias",
         body: `Nada foi apagado. Com o ${planName} o mapa cresce junto com a matéria.`,
       };
     case "max_folders":
       return {
         title: limit
-          ? `Você usou as ${limit} pastas do seu plano`
+          ? `Você usou as ${limit.toLocaleString("pt-BR")} pastas do seu plano`
           : "Você chegou ao limite de pastas",
         body: `Suas pastas continuam aqui. Com o ${planName} você separa cada matéria na sua pasta.`,
       };
@@ -120,7 +120,9 @@ export function upgradeCopy(
       };
     case "near_limit":
       return {
-        title: limit ? `Falta 1 mapa para o limite de ${limit}` : "Você está perto do limite",
+        title: limit
+          ? `Falta 1 mapa para o limite de ${limit.toLocaleString("pt-BR")}`
+          : "Você está perto do limite",
         body: `Assine o ${planName} antes de travar no meio do estudo.`,
       };
     default:

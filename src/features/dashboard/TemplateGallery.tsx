@@ -100,7 +100,7 @@ export function TemplateGallery({
                 nodes={previews.get(preview.key)!.nodes}
                 edges={previews.get(preview.key)!.edges}
                 className="mx-auto h-[min(50dvh,360px)] w-full"
-                showLabels
+                showLabels={preview.template !== "blank"}
               />
             </div>
             <div className="flex flex-col gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center">

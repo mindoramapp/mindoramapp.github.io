@@ -106,6 +106,9 @@ describe("upgradeCopy", () => {
       "Este mapa chegou a 100 ideias",
     );
     expect(upgradeCopy("general", null, "Estudante").body).toContain("Estudante");
+    expect(upgradeCopy("max_nodes_per_map", 1000, "Pro").title).toBe(
+      "Este mapa chegou a 1.000 ideias",
+    );
   });
 });
 

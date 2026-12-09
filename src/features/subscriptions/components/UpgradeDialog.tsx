@@ -38,8 +38,17 @@ export function UpgradeDialog() {
   }, [reason, plans]);
 
   const offer = plans ? upgradeOffer(plans, entitlements?.plan.id) : null;
+  // Plans loaded but nothing to offer: either the account is already on the top plan, or the
+  // plans could not be loaded (empty list). Neither may leave the window loading forever.
+  const onTopPlan = Boolean(plans?.length) && !offer;
+  const plansFailed = plans !== null && plans.length === 0;
   const planName = offer?.plan.name ?? "plano Estudante";
-  const copy = upgradeCopy(reason ?? "general", limit, planName);
+  const copy = onTopPlan
+    ? {
+        title: upgradeCopy(reason ?? "general", limit, planName).title,
+        body: "Você já está no plano mais completo. Para abrir espaço, apague ideias ou mapas que não usa mais.",
+      }
+    : upgradeCopy(reason ?? "general", limit, planName);
   const saving =
     offer?.longer && offer.plan.price_cents > 0
       ? Math.round(
@@ -105,25 +114,41 @@ export function UpgradeDialog() {
                 </p>
               </div>
             </>
-          ) : (
+          ) : plansFailed ? (
+            <p className="text-sm text-muted-foreground">
+              Não deu para carregar os planos agora. Veja os detalhes na página de planos.
+            </p>
+          ) : onTopPlan ? null : (
             <div className="h-40 animate-pulse rounded-2xl bg-muted" aria-hidden />
           )}
 
           <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={goToPlans}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[image:var(--gradient-hero)] px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              <Sparkles size={16} /> Fazer upgrade
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              className="min-h-10 rounded-xl px-5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              Agora não
-            </button>
+            {onTopPlan ? (
+              <button
+                type="button"
+                onClick={close}
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 text-sm font-semibold hover:bg-muted"
+              >
+                Entendi
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={goToPlans}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[image:var(--gradient-hero)] px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                >
+                  <Sparkles size={16} /> {plansFailed ? "Ver planos" : "Fazer upgrade"}
+                </button>
+                <button
+                  type="button"
+                  onClick={close}
+                  className="min-h-10 rounded-xl px-5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  Agora não
+                </button>
+              </>
+            )}
           </div>
         </div>
       </DialogContent>
