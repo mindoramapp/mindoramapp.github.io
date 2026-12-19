@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'sha256-131JNLyHS0UQnKxIRIKq7VDd6WjFXyqkPpiXh1bOANQ='; base-uri 'none'; form-action 'none'"
+    />
+    <title>E-mail verificado - Mindora</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f9f9fc;
+        --card: #ffffff;
+        --text: #1f1e30;
+        --muted: #6b6b8a;
+        --border: rgba(184, 184, 219, 0.45);
+        --ok: #1f9d6b;
+        --ok-bg: rgba(31, 157, 107, 0.12);
+        --primary: #2f6fe0;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1017;
+          --card: #151a24;
+          --text: #eef0f6;
+          --muted: #a2a8bd;
+          --border: rgba(160, 170, 200, 0.2);
+          --ok: #4fd1a1;
+          --ok-bg: rgba(79, 209, 161, 0.14);
+          --primary: #6ea1ff;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px 16px;
+        background:
+          radial-gradient(circle at 85% 0%, rgba(47, 111, 224, 0.12), transparent 45%),
+          var(--bg);
+        color: var(--text);
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        line-height: 1.55;
+      }
+      main {
+        width: 100%;
+        max-width: 440px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: 36px 28px 28px;
+        text-align: center;
+        box-shadow:
+          0 1px 2px rgba(0, 0, 0, 0.05),
+          0 12px 32px -12px rgba(30, 30, 60, 0.18);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .brand img {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+      }
+      .check {
+        width: 72px;
+        height: 72px;
+        margin: 28px auto 16px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--ok-bg);
+        color: var(--ok);
+      }
+      h1 {
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.25;
+      }
+      p {
+        margin: 10px 0 0;
+        color: var(--muted);
+      }
+      .note {
+        margin-top: 22px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+        font-size: 13px;
+      }
+      a.button {
+        display: inline-block;
+        margin-top: 22px;
+        padding: 11px 20px;
+        border-radius: 12px;
+        background: var(--primary);
+        color: #fff;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a.button:focus-visible {
+        outline: 3px solid var(--primary);
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="brand"><img src="./icon.svg" alt="" /> Mindora</span>
+      <div id="ok">
+      <div class="check" aria-hidden="true">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      </div>
+      <h1>E-mail verificado</h1>
+      <p>Pronto! Recebemos a confirmação do seu e-mail institucional. Obrigado por ajudar no teste.</p>
+      </div>
+      <div id="erro" hidden>
+        <h1 style="margin-top:28px">Link expirado</h1>
+        <p>Este link já foi usado ou venceu. Peça um novo e-mail de confirmação.</p>
+      </div>
+      <a class="button" href="./">Conhecer o Mindora</a>
+      <p class="note">
+        Esta página faz parte de um teste de entrega para e-mails institucionais. Nenhum dado seu é
+        coletado por esta página.
+      </p>
+    </main>
+    <script>(function(){var h=location.hash.slice(1);if(!h)return;var p=new URLSearchParams(h);if(p.get('error')||p.get('error_code')){document.getElementById('ok').hidden=true;document.getElementById('erro').hidden=false;}history.replaceState(null,'',location.pathname);})();</script>
+  </body>
+</html>
