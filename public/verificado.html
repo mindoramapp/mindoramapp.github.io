@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'sha256-131JNLyHS0UQnKxIRIKq7VDd6WjFXyqkPpiXh1bOANQ='; base-uri 'none'; form-action 'none'"
     />
     <title>E-mail verificado - Mindora</title>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -124,6 +124,7 @@
   <body>
     <main>
       <span class="brand"><img src="./icon.svg" alt="" /> Mindora</span>
+      <div id="ok">
       <div class="check" aria-hidden="true">
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
@@ -132,11 +133,17 @@
       </div>
       <h1>E-mail verificado</h1>
       <p>Pronto! Recebemos a confirmação do seu e-mail institucional. Obrigado por ajudar no teste.</p>
+      </div>
+      <div id="erro" hidden>
+        <h1 style="margin-top:28px">Link expirado</h1>
+        <p>Este link já foi usado ou venceu. Peça um novo e-mail de confirmação.</p>
+      </div>
       <a class="button" href="./">Conhecer o Mindora</a>
       <p class="note">
-        Esta página faz parte de um teste de entrega para e-mails institucionais. Nenhuma conta foi
-        criada e nenhum dado seu foi coletado.
+        Esta página faz parte de um teste de entrega para e-mails institucionais. Nenhum dado seu é
+        coletado por esta página.
       </p>
     </main>
+    <script>(function(){var h=location.hash.slice(1);if(!h)return;var p=new URLSearchParams(h);if(p.get('error')||p.get('error_code')){document.getElementById('ok').hidden=true;document.getElementById('erro').hidden=false;}history.replaceState(null,'',location.pathname);})();</script>
   </body>
 </html>

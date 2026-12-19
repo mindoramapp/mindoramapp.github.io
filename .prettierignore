@@ -5,3 +5,5 @@ dist
 pnpm-lock.yaml
 package-lock.json
 routeTree.gen.ts
+# The inline script is allowed by its exact hash in the page CSP; reformatting would break it.
+public/verificado.html
