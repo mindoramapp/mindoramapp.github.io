@@ -33,8 +33,13 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put("./", copy));
+          // Only the app shell is kept for offline use; other pages (like verificado.html)
+          // must not replace it.
+          const shell = new URL("./", self.location).pathname;
+          if (response.ok && (url.pathname === shell || url.pathname === `${shell}index.html`)) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put("./", copy));
+          }
           return response;
         })
         .catch(() => caches.match("./")),
