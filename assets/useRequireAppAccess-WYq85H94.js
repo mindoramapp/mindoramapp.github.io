@@ -1,0 +1,1 @@
+import{d as r,a as c}from"./router-CZ3eaUHD.js";import{u as a}from"./auth-DBfJL5na.js";const u=e=>!!(e&&(e.role==="superadmin"||e.accessGranted));function p(){const e=a(t=>t.user),i=a(t=>t.initialized),n=a(t=>t.init),s=r();c.useEffect(()=>{n()},[n]);const o=u(e);return c.useEffect(()=>{i&&(e?o||s({to:"/activate"}):s({to:"/login"}))},[i,e,o,s]),i&&o?e:null}export{p as u};
