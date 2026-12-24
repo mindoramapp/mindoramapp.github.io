@@ -208,123 +208,1221 @@ select optgroup {
       22px 22px;
     mask-image: linear-gradient(to bottom, black 35%, transparent);
   }
-
-  .landing-grid {
-    background-image:
-      linear-gradient(
-        to right,
-        color-mix(in oklab, var(--color-border) 55%, transparent) 1px,
-        transparent 1px
-      ),
-      linear-gradient(
-        to bottom,
-        color-mix(in oklab, var(--color-border) 55%, transparent) 1px,
-        transparent 1px
-      );
-    background-size: 44px 44px;
-    mask-image: radial-gradient(circle at center, black 28%, transparent 90%);
-  }
-
-  .landing-panel {
-    border: 1px solid color-mix(in oklab, var(--color-border) 82%, transparent);
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--color-card) 92%, transparent),
-      color-mix(in oklab, var(--color-card) 78%, transparent)
-    );
-    backdrop-filter: blur(24px);
-  }
-
-  /* Soft glow drawn with a radial gradient: same look as a blurred circle, without the cost of
-     filter: blur(). The color comes from the element's text color (e.g. text-primary/20). */
-  .landing-orb {
-    position: absolute;
-    border-radius: 9999px;
-    background: radial-gradient(closest-side, currentColor, transparent);
-    pointer-events: none;
-  }
 }
 
-/* Landing hero ("visor", inspired by a dusk-to-night art direction): serif display titles, a dusk
-   sky that turns to night as the page scrolls (--night, 0 to 1, set by LandingPage), and the
-   MindPortrait art. The hero stays dark on both themes: it is an illustration, not page chrome. */
-.font-display-serif {
+/* Landing scene (LandingPage): one night of study, from dusk to dawn. The scene is an
+   illustration, so it looks the same on both themes; the theme button still drives the app.
+   Layers inside .cena: living sky (canvas) 0, stars 0, photos and places 1, line of light 2,
+   text, screens and cards 3, header 50. Only transform and opacity animate. */
+.cena {
+  --cena-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --cena-texto: #f3f5ff;
+  --cena-texto-2: #c9d6ff;
+  --cena-coral: #ffa27a;
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  overflow-x: clip;
+  color: var(--cena-texto);
+  color-scheme: dark;
+  font-family: "Space Grotesk Variable", "Space Grotesk", var(--font-display);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  /* Without WebGL the same journey of color stays, still. */
+  background: linear-gradient(
+    180deg,
+    #2a2a6e 0,
+    #4a3474 7%,
+    #0b1230 16%,
+    #06090f 30%,
+    #06090f 78%,
+    #2a2f5e 84%,
+    #eeeffb 90%,
+    #fae8df 100%
+  );
+}
+.cena :focus-visible {
+  outline: 2px solid var(--cena-coral);
+  outline-offset: 3px;
+}
+.cena h1,
+.cena h2 {
+  margin: 0;
   font-family: "Fraunces", Georgia, "Noto Serif", serif;
   font-optical-sizing: auto;
+  font-weight: 600;
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
-.dusk-accent {
-  color: #ffa27a;
+.cena h1 {
+  font-size: clamp(2.6rem, 1.4rem + 4.6vw, 5.1rem);
+  line-height: 1.04;
 }
-/* Accent word in section titles: the same warm tone, darker on the light theme for contrast. */
-.title-accent {
-  color: #c2532d;
+.cena h2 {
+  font-size: clamp(2.1rem, 1.3rem + 3vw, 3.7rem);
+  line-height: 1.08;
 }
-.dark .title-accent {
-  color: #ffa27a;
+.cena h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
 }
-.hero-dusk {
-  --night: 0;
-  background:
-    radial-gradient(
-      70% 55% at 72% 78%,
-      rgb(255 162 122 / calc(0.32 * (1 - var(--night)))),
-      transparent 70%
-    ),
-    radial-gradient(60% 50% at 20% 10%, rgb(94 168 255 / 0.22), transparent 70%),
-    linear-gradient(180deg, #0b1230 0%, #16225c 55%, #2a2a6e 100%);
-  color: #f3f5ff;
+.cena-acesa {
+  color: var(--cena-coral);
 }
-.hero-dusk::after {
-  /* Night falls: a deep blue veil that thickens with the scroll. */
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: #06090f;
-  opacity: calc(var(--night) * 0.55);
+.cena-lead {
+  margin: 1rem 0 0;
+  max-width: 31rem;
+  color: var(--cena-texto-2);
+  font-size: clamp(1rem, 0.95rem + 0.3vw, 1.125rem);
 }
-.hero-fade {
-  /* The sky melts into the page below, in either theme, instead of ending on a hard edge. */
-  background: linear-gradient(to bottom, transparent, var(--color-background));
+.cena-bloco {
+  position: relative;
+  z-index: 3;
+  width: min(72rem, calc(100% - 40px));
+  margin-inline: auto;
 }
-.hero-stars {
-  background-image:
-    radial-gradient(1px 1px at 12% 18%, #fff, transparent),
-    radial-gradient(1px 1px at 34% 8%, #dfe7ff, transparent),
-    radial-gradient(1.5px 1.5px at 58% 22%, #fff, transparent),
-    radial-gradient(1px 1px at 82% 12%, #dfe7ff, transparent),
-    radial-gradient(1px 1px at 91% 38%, #fff, transparent),
-    radial-gradient(1px 1px at 6% 46%, #dfe7ff, transparent),
-    radial-gradient(1.5px 1.5px at 26% 62%, #fff, transparent),
-    radial-gradient(1px 1px at 47% 40%, #dfe7ff, transparent);
-  opacity: calc(0.35 + var(--night) * 0.65);
-}
-.mind-portrait__photo {
-  /* The jacket melts into the sky; the photo dims a little as night falls. */
-  -webkit-mask-image: linear-gradient(to bottom, black 78%, transparent 99%);
-  mask-image: linear-gradient(to bottom, black 78%, transparent 99%);
-  filter: brightness(calc(1 - var(--night, 0) * 0.3)) drop-shadow(0 30px 60px rgb(6 9 15 / 0.45));
-}
-.mind-visor__escape {
-  transform-box: fill-box;
+.cena-sobe {
+  display: inline-block;
   opacity: 0;
-  animation: mind-visor-escape 9s ease-out infinite;
+  transform: translateY(0.5em);
+  animation: cena-sobe 0.9s var(--cena-ease) forwards;
+  animation-delay: calc(var(--i) * 45ms + 150ms);
 }
-@keyframes mind-visor-escape {
-  0% {
-    transform: translate(0, 0) scale(0.6);
+@keyframes cena-sobe {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Sections rise about 30px once, when they come into view (useCena adds .entrou). */
+.cena [data-entra] {
+  opacity: 0;
+  transform: translateY(30px);
+  transition:
+    opacity 1s var(--cena-ease),
+    transform 1s var(--cena-ease);
+  transition-delay: calc(var(--i, 0) * 80ms);
+}
+.cena [data-entra].entrou {
+  opacity: 1;
+  transform: none;
+}
+
+/* Pills: coral for the main action, glass on the night, light on the dawn. */
+.cena-pilula {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    transform 0.4s var(--cena-ease),
+    background-color 0.3s;
+}
+.cena-pilula--coral {
+  background: var(--cena-coral);
+  color: #141a3a;
+  box-shadow: 0 18px 40px -18px rgb(255 162 122 / 0.9);
+}
+.cena-pilula--coral:hover {
+  transform: translateY(-2px);
+  background: #ffb391;
+}
+.cena-pilula--vidro {
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: rgb(255 255 255 / 0.07);
+  color: #fff;
+}
+.cena-pilula--vidro:hover {
+  background: rgb(255 255 255 / 0.13);
+}
+.cena-pilula--clara {
+  border: 1px solid rgb(26 33 80 / 0.25);
+  background: rgb(255 255 255 / 0.6);
+  color: #1a2150;
+}
+.cena-pilula--clara:hover {
+  background: rgb(255 255 255 / 0.85);
+}
+.cena-pilula--cab {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+.cena-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 2rem;
+}
+
+/* ---- Living sky, stars, line of light ---- */
+.cena-ceu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+.cena-estrelas {
+  position: absolute;
+  inset: 30svh 0 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1px 1px at 8% 12%, #fff, transparent),
+    radial-gradient(1px 1px at 22% 30%, #dfe7ff, transparent),
+    radial-gradient(1.4px 1.4px at 37% 9%, #fff, transparent),
+    radial-gradient(1px 1px at 46% 41%, #dfe7ff, transparent),
+    radial-gradient(1px 1px at 63% 18%, #fff, transparent),
+    radial-gradient(1px 1px at 71% 47%, #dfe7ff, transparent),
+    radial-gradient(1.4px 1.4px at 88% 26%, #fff, transparent),
+    radial-gradient(1px 1px at 94% 58%, #dfe7ff, transparent),
+    radial-gradient(1px 1px at 13% 66%, #fff, transparent),
+    radial-gradient(1px 1px at 31% 82%, #dfe7ff, transparent),
+    radial-gradient(1.4px 1.4px at 55% 72%, #fff, transparent),
+    radial-gradient(1px 1px at 79% 88%, #dfe7ff, transparent);
+  background-size: 640px 520px;
+  /* They appear as dusk turns to night and fade out where the morning comes. Drawn by position,
+     never changed on scroll: this layer is as tall as the page, and repainting it cost frames. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0.15),
+    #000 80svh,
+    #000 calc(100% - 1500px),
+    transparent calc(100% - 900px)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0.15),
+    #000 80svh,
+    #000 calc(100% - 1500px),
+    transparent calc(100% - 900px)
+  );
+}
+.cena-linha {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.cena-linha path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cena-linha__halo {
+  stroke: url(#cena-linha-cor);
+  stroke-width: 26;
+  opacity: 0.1;
+}
+.cena-linha__corpo {
+  stroke: url(#cena-linha-cor);
+  stroke-width: 7;
+  opacity: 0.32;
+}
+.cena-linha__nucleo {
+  stroke: #eaf2ff;
+  stroke-width: 1.4;
+  opacity: 0.9;
+}
+.cena-linha__no {
+  opacity: 0.3;
+  transition: opacity 1.2s var(--cena-ease);
+}
+.cena-linha__no.aceso {
+  opacity: 1;
+}
+.cena-linha__brilho {
+  fill: #5ea8ff;
+  opacity: 0.28;
+}
+.cena-linha__anel {
+  fill: #0b1230;
+  stroke: #eaf2ff;
+  stroke-width: 1.2;
+}
+.cena-linha__ponto {
+  fill: #fff;
+}
+.cena-viajante {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 8px 3px rgb(255 190 160 / 0.8);
+  offset-rotate: 0deg;
+  pointer-events: none;
+  animation: cena-viaja 36s linear infinite;
+}
+@keyframes cena-viaja {
+  from {
+    offset-distance: 0%;
     opacity: 0;
   }
-  15% {
+  4% {
+    opacity: 1;
+  }
+  96% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+/* ---- Header: floating, adapts to the sky behind it ---- */
+.cena-cab {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(72rem, calc(100% - 24px));
+  padding: 8px 8px 8px 14px;
+  border: 1px solid rgb(201 214 255 / 0.14);
+  border-radius: 999px;
+  background: rgb(20 22 70 / 0.38);
+  color: var(--cena-texto);
+  transform: translateX(-50%);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  transition: background-color 0.6s;
+}
+.cena-cab[data-fase="noite"] {
+  background: rgb(6 9 20 / 0.55);
+}
+.cena-cab[data-fase="claro"] {
+  background: rgb(26 33 80 / 0.72);
+}
+.cena-marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.cena-marca__logo {
+  display: block;
+  width: 32px;
+  height: 32px;
+  transition: opacity 0.25s;
+}
+.cena-intro-ativa .cena-marca__logo {
+  opacity: 0;
+}
+.cena-cab__nav {
+  display: flex;
+  gap: 22px;
+  font-size: 0.9rem;
+  color: var(--cena-texto-2);
+}
+.cena-cab__nav button:hover {
+  color: #fff;
+}
+.cena-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.cena-intro__logo {
+  width: 96px;
+  height: 96px;
+  animation: cena-forma 0.42s var(--cena-ease) both;
+  transition: transform 0.7s var(--cena-ease);
+}
+@keyframes cena-forma {
+  from {
+    opacity: 0;
+    transform: scale(0.55) rotate(-8deg);
+  }
+}
+
+/* ---- Dusk: the student, larger, touching the right edge, in the light of the sky ---- */
+.cena-abertura {
+  position: relative;
+  height: 100svh;
+  min-height: 640px;
+  overflow-x: clip;
+}
+.cena-abertura__texto {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(72rem, calc(100% - 40px));
+  height: 100%;
+  margin: 0 auto;
+  padding-top: 4rem;
+}
+.cena-abertura__texto > div {
+  max-width: 36rem;
+}
+.cena-abertura .cena-lead {
+  margin-top: 1.5rem;
+}
+.cena-ja-tem {
+  margin-top: 1.25rem;
+  font-size: 0.9rem;
+  color: var(--cena-texto-2);
+}
+.cena-ja-tem a {
+  color: #fff;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.cena-retrato {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  height: 112%;
+  aspect-ratio: 768 / 1024;
+  isolation: isolate;
+  will-change: transform;
+}
+.cena-retrato img,
+.cena-retrato__luz {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cena-retrato img {
+  display: block;
+  user-select: none;
+  /* The cloud's tip dissolves into the sky; the jacket fades into the mist. */
+  -webkit-mask-image:
+    radial-gradient(18% 9% at 6% 44.5%, transparent 0, #000 100%),
+    linear-gradient(to bottom, #000 70%, transparent 96%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(18% 9% at 6% 44.5%, transparent 0, #000 100%),
+    linear-gradient(to bottom, #000 70%, transparent 96%);
+  mask-composite: intersect;
+}
+/* The same light as the sky on the person: coral from the cloud, violet from below. */
+.cena-retrato__luz {
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  background:
+    radial-gradient(60% 40% at 8% 46%, rgb(255 150 110 / 0.95), transparent 70%),
+    linear-gradient(to top, rgb(120 70 160 / 0.9), transparent 55%),
+    linear-gradient(to bottom, rgb(42 42 110 / 0.7), transparent 40%);
+  -webkit-mask:
+    url("./assets/landing/estudante-visor.webp") center / 100% 100% no-repeat,
+    linear-gradient(to bottom, #000 70%, transparent 96%);
+  -webkit-mask-composite: source-in;
+  mask:
+    url("./assets/landing/estudante-visor.webp") center / 100% 100% no-repeat intersect,
+    linear-gradient(to bottom, #000 70%, transparent 96%);
+}
+/* Points and links drift across the lenses, cut to the shape of the glasses. */
+.cena-lente {
+  position: absolute;
+  left: calc(128 / 768 * 100%);
+  top: calc(362 / 1024 * 100%);
+  width: calc(312 / 768 * 100%);
+  height: calc(113 / 1024 * 100%);
+  overflow: hidden;
+  opacity: 0.85;
+  mix-blend-mode: screen;
+  clip-path: polygon(
+    0.6% 9.7%,
+    26.3% 3.5%,
+    55.1% 1.8%,
+    80.8% 2.7%,
+    97.8% 7.1%,
+    99.7% 20.4%,
+    99.4% 66.4%,
+    95.5% 75.2%,
+    84.3% 86.7%,
+    68.3% 94.7%,
+    55.4% 97.3%,
+    43.3% 97.3%,
+    38.8% 92%,
+    36.2% 74.3%,
+    33.7% 62.8%,
+    29.8% 61.9%,
+    26.6% 70.8%,
+    24.4% 85%,
+    23.1% 95.6%,
+    12.8% 98.2%,
+    3.8% 91.2%,
+    0.6% 73.5%
+  );
+}
+.cena-lente__faixa {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 200%;
+  height: 100%;
+  animation: cena-passa 48s linear infinite;
+}
+.cena-lente__faixa svg {
+  flex: none;
+  width: 50%;
+  height: 100%;
+}
+@keyframes cena-passa {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.cena-escape {
+  position: absolute;
+  left: calc(120 / 768 * 100%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 12px 2px currentColor;
+  opacity: 0;
+  animation: cena-escapa 10s ease-out infinite;
+}
+@keyframes cena-escapa {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 0;
+  }
+  12% {
     opacity: 1;
   }
   100% {
-    transform: translate(-130px, -38px) scale(1.1);
+    transform: translate(-260px, -90px) scale(1.2);
     opacity: 0;
   }
 }
-.perf-lite .mind-visor__escape {
+/* The mist in front covers the base of the photo and moves faster than it. */
+.cena-nevoa {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  left: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 46%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* ---- Nightfall on the place: the laptop rises from behind the hills ---- */
+.cena-lugar {
+  position: relative;
+  overflow-x: clip;
+}
+.cena-lugar__titulo {
+  padding-top: clamp(5rem, 11vw, 9.5rem);
+}
+.cena-lugar__titulo h2 {
+  max-width: 13ch;
+}
+.cena .cena-paisagem {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  aspect-ratio: 1024 / 439;
+  margin-top: -6vw;
+  isolation: isolate;
+  /* The place is there from the start; only its stars wait (no rise on the whole landscape). */
+  opacity: 1;
+  transform: none;
+}
+.cena-paisagem__ceu {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 30%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 30%);
+}
+.cena-paisagem__colinas {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  display: block;
+  width: 100%;
+  height: calc(67 / 439 * 100%);
+}
+/* The light of the screen on the hills (only where there is a hill). */
+.cena-paisagem__reflexo {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  height: calc(67 / 439 * 100%);
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(30% 120% at 33% 0%, rgb(94 168 255 / 0.55), transparent 70%),
+    radial-gradient(14% 90% at 58% 0%, rgb(255 162 122 / 0.35), transparent 70%);
+  -webkit-mask: url("./assets/landing/colinas-noite.webp") center / 100% 100%;
+  mask: url("./assets/landing/colinas-noite.webp") center / 100% 100%;
+  opacity: var(--p, 0);
+}
+.cena-estrela {
+  position: absolute;
+  top: calc(var(--y) * 100%);
+  left: calc(var(--x) * 100%);
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  background: radial-gradient(#fff 0, #bfe6ff 22%, rgb(94 168 255 / 0) 70%);
+  opacity: 0.15;
+  transform: scale(0.6);
+  transition:
+    opacity 1.2s var(--cena-ease),
+    transform 1.2s var(--cena-ease);
+  transition-delay: calc(var(--i) * 140ms);
+}
+.cena-paisagem.entrou .cena-estrela {
+  opacity: 1;
+  transform: none;
+}
+.cena-app {
+  position: absolute;
+  bottom: calc(22 / 439 * 100%);
+  left: 7%;
+  z-index: 3;
+  width: 40%;
+  transform: translateY(calc((1 - var(--p, 0)) * 55%));
+}
+.cena-alvo {
+  position: absolute;
+  top: -14px;
+  left: 62%;
+  width: 1px;
+  height: 1px;
+}
+.cena-app__brilho {
+  position: absolute;
+  inset: -30% -25% -10%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--p, 0);
+  background: radial-gradient(
+    50% 50% at 50% 50%,
+    rgb(94 168 255 / 0.42),
+    rgb(94 168 255 / 0.12) 55%,
+    transparent 72%
+  );
+}
+.cena-tela,
+.cena-celular,
+.cena-passo__tela {
+  position: relative;
+  border: 1px solid rgb(201 214 255 / 0.22);
+  background: #0b0f19;
+}
+.cena-tela {
+  padding: 7px;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px rgb(94 168 255 / 0.15),
+    0 0 40px 2px rgb(94 168 255 / 0.3);
+}
+.cena-tela img,
+.cena-celular img,
+.cena-passo__tela img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.cena-tela img {
+  border-radius: 10px;
+}
+/* The screens light up as they rise (a dark veil that thins with --p). */
+.cena-tela::after,
+.cena-celular::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 10px;
+  background: #05080f;
+  opacity: calc(0.7 - var(--p, 0) * 0.7);
+  pointer-events: none;
+}
+.cena-app__base {
+  height: 11px;
+  margin: 0 -2.5%;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(#3a4466, #151a2b);
+}
+.cena-celular {
+  position: absolute;
+  bottom: -4%;
+  left: -6%;
+  width: 21%;
+  padding: 5px;
+  border-radius: 22px;
+  box-shadow: 0 0 40px 2px rgb(255 162 122 / 0.25);
+  transform: translateY(calc((1 - var(--p, 0)) * 30%));
+}
+.cena-celular img {
+  border-radius: 17px;
+}
+.cena-celular::after {
+  inset: 5px;
+  border-radius: 17px;
+}
+
+/* ---- Night: three steps along the line, real screens in different sizes ---- */
+.cena-passos {
+  position: relative;
+  padding: clamp(5rem, 11vw, 9.5rem) 0;
+}
+.cena-passos__titulo {
+  max-width: 15ch;
+}
+.cena-passos__lista {
+  margin-top: clamp(3rem, 7vw, 5rem);
+  padding: 0;
+  list-style: none;
+}
+.cena-passo {
+  --vao: clamp(4rem, 9vw, 8rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--vao);
+}
+.cena-passo + .cena-passo {
+  margin-top: clamp(4rem, 9vw, 7rem);
+}
+.cena-passo__texto {
+  position: relative;
+  z-index: 3;
+}
+.cena-passo__texto p {
+  margin: 0.6rem 0 0;
+  color: var(--cena-texto-2);
+}
+.cena-passo__no {
+  position: absolute;
+  top: -0.6rem;
+  right: calc(var(--vao) / -2 - 22px);
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid rgb(255 162 122 / 0.55);
+  border-radius: 50%;
+  background: #0b1230;
+  color: var(--cena-coral);
+  font-weight: 600;
+}
+.cena-passo__tela {
+  z-index: 3;
+  padding: 6px;
+  border-radius: 18px;
+  box-shadow: 0 0 70px -12px rgb(94 168 255 / 0.4);
+}
+.cena-passo__tela img {
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  object-fit: cover;
+  object-position: left top;
+}
+/* Text on the inner side, next to the line; the screens grow and shrink along the path. */
+.cena-passo--1 .cena-passo__texto,
+.cena-passo--3 .cena-passo__texto {
+  text-align: right;
+}
+.cena-passo--1 .cena-passo__texto p,
+.cena-passo--3 .cena-passo__texto p {
+  margin-left: auto;
+  max-width: 24rem;
+}
+.cena-passo--1 .cena-passo__tela {
+  width: 78%;
+}
+.cena-passo--2 .cena-passo__tela {
+  order: -1;
+  width: 118%;
+  margin-left: -18%;
+}
+.cena-passo--2 .cena-passo__texto p {
+  max-width: 24rem;
+}
+.cena-passo--2 .cena-passo__no {
+  right: auto;
+  left: calc(var(--vao) / -2 - 22px);
+}
+.cena-passo--3 .cena-passo__tela {
+  width: 92%;
+}
+
+/* ---- The sentence that lights up while it is read ---- */
+.cena-frase {
+  position: relative;
+  padding: clamp(5rem, 12vw, 10rem) 0;
+}
+.cena-frase__texto {
+  display: block;
+  max-width: 16ch;
+  margin-left: auto;
+}
+.cena-frase p {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: clamp(2rem, 1.1rem + 3vw, 3.6rem);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+.cena-frase .palavra {
+  color: rgb(201 214 255 / 0.28);
+  transition: color 0.5s var(--cena-ease);
+}
+.cena-frase .palavra.lida {
+  color: var(--cena-texto);
+}
+.cena-frase .palavra--acesa.lida {
+  color: var(--cena-coral);
+}
+.cena-frase__no {
+  position: absolute;
+  top: 50%;
+  left: 36%;
+  width: 1px;
+  height: 1px;
+}
+
+/* ---- Deep night: review mode. The photo melts into the dark on every side ---- */
+.cena-revisao {
+  position: relative;
+  min-height: 560px;
+  padding: clamp(3rem, 8vw, 6rem) 0;
+}
+.cena-revisao__arte {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 62%;
+}
+.cena-revisao__arte img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 72% center;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 40%),
+    linear-gradient(to bottom, transparent, #000 20%, #000 78%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 40%),
+    linear-gradient(to bottom, transparent, #000 20%, #000 78%, transparent);
+  mask-composite: intersect;
+}
+.cena-revisao__texto > * {
+  max-width: 30rem;
+}
+.cena-revisao__texto ul {
+  margin: 1.5rem 0 2rem;
+  padding: 0;
+  list-style: none;
+  color: var(--cena-texto-2);
+}
+.cena-revisao__texto li {
+  position: relative;
+  padding-left: 1.4rem;
+}
+.cena-revisao__texto li + li {
+  margin-top: 0.6rem;
+}
+.cena-revisao__texto li::before {
+  content: "";
+  position: absolute;
+  top: 0.7em;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cena-coral);
+  box-shadow: 0 0 10px 2px rgb(255 162 122 / 0.6);
+}
+.cena-revisao__no {
+  position: absolute;
+  top: 0.8em;
+  left: min(46%, 33rem);
+  width: 1px;
+  height: 1px;
+}
+
+/* ---- Small hours: the features as nodes of a constellation around the line ---- */
+.cena-recursos {
+  position: relative;
+  padding: clamp(5rem, 11vw, 9.5rem) 0 clamp(4rem, 8vw, 6rem);
+}
+.cena-recursos__cabeca h2 {
+  max-width: 15ch;
+}
+.cena-recursos__no {
+  position: absolute;
+  bottom: -2.5rem;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+}
+.cena-recursos__mapa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 7rem minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2.5rem 1.25rem;
+  margin-top: 6rem;
+}
+.cena-no {
+  position: relative;
+  z-index: 3;
+  grid-column: span 2;
+  width: 88%;
+  padding: 1.4rem 1.5rem;
+  border: 1px solid rgb(201 214 255 / 0.14);
+  border-radius: 22px;
+  background: rgb(11 18 48 / 0.62);
+}
+.cena-no:nth-child(odd) {
+  grid-column: 1 / span 2;
+}
+.cena-no:nth-child(even) {
+  grid-column: 4 / span 2;
+  margin-top: 3.5rem;
+}
+.cena-no--1,
+.cena-no--4,
+.cena-no--5 {
+  justify-self: start;
+}
+.cena-no--2,
+.cena-no--3,
+.cena-no--6 {
+  justify-self: end;
+}
+.cena-no p {
+  margin: 0.5rem 0 0;
+  color: var(--cena-texto-2);
+  font-size: 0.975rem;
+}
+/* The edge lights near the pointer and the light spills into the next card (--gx/--gy). */
+.cena-no::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: radial-gradient(
+    260px circle at var(--gx, -400px) var(--gy, -400px),
+    rgb(255 162 122 / 0.75),
+    rgb(94 168 255 / 0.35) 45%,
+    transparent 70%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.cena-no__ponto {
+  position: absolute;
+  top: -5px;
+  left: 1.5rem;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px 3px rgb(94 168 255 / 0.8);
+}
+.cena-no:nth-child(odd) .cena-no__ponto {
+  right: 1.5rem;
+  left: auto;
+}
+
+/* ---- Dawn on the same hills: the invitation ---- */
+.cena-final {
+  position: relative;
+  z-index: 1;
+  padding-top: clamp(16rem, 34vh, 24rem);
+  color: #1a2150;
+}
+.cena-final__convite {
+  max-width: 44rem;
+  text-align: center;
+}
+.cena-final__convite .cena-lead {
+  margin-inline: auto;
+  color: #3d4470;
+}
+.cena-final__convite .cena-botoes {
+  justify-content: center;
+}
+.cena-final .cena-acesa {
+  color: #b4472a;
+}
+.cena-final__no {
+  display: block;
+  width: 1px;
+  height: 1px;
+  margin: 0 auto 2.5rem;
+}
+.cena-final__lugar {
+  position: relative;
+  aspect-ratio: 1024 / 439;
+  margin-top: -2vw;
+}
+.cena-final__ceu,
+.cena-final__colinas {
+  position: absolute;
+  left: 0;
+  display: block;
+  width: 100%;
+}
+.cena-final__ceu {
+  inset: 0;
+  height: 100%;
+  /* Only the sky and the map drawn in it: its own hills give way to the night's outline. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 35%,
+    #000 80%,
+    transparent 90%
+  );
+  mask-image: linear-gradient(to bottom, transparent 0, #000 35%, #000 80%, transparent 90%);
+}
+.cena-final__colinas {
+  bottom: 0;
+  height: calc(67 / 439 * 100%);
+}
+.cena-final__rodape {
+  margin-top: -1px;
+  padding: 2.5rem 0 2rem;
+  background: #8e91c6;
+}
+.cena-final__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+/* Phones: the photo on top, the line along the left edge, the places cropped to the stars. */
+@media (max-width: 860px) {
+  .cena-cab__nav {
+    display: none;
+  }
+  .cena-bloco,
+  .cena-abertura__texto {
+    width: auto;
+    margin-right: 18px;
+    margin-left: 40px;
+  }
+  .cena-abertura {
+    height: auto;
+    min-height: 0;
+  }
+  .cena-retrato {
+    position: relative;
+    width: 100%;
+    height: auto;
+  }
+  .cena-retrato::before {
+    content: "";
+    display: block;
+    padding-top: calc(1024 / 768 * 100%);
+  }
+  .cena-abertura__texto {
+    height: auto;
+    margin-top: -38%;
+    padding-top: 0;
+    padding-bottom: 4rem;
+  }
+  .cena-nevoa {
+    top: 34%;
+    bottom: auto;
+    height: 30%;
+  }
+  .cena .cena-paisagem {
+    aspect-ratio: 390 / 560;
+    margin-top: 1rem;
+  }
+  .cena-paisagem__ceu,
+  .cena-paisagem__colinas {
+    object-fit: cover;
+    object-position: 72% bottom;
+  }
+  .cena-paisagem__reflexo {
+    display: none;
+  }
+  /* The image covers a taller box: x maps through the crop (72% anchor). */
+  .cena-estrela {
+    left: calc((var(--x) * 3.349 - 1.691) * 100%);
+  }
+  .cena-app {
+    bottom: 3%;
+    left: 16%;
+    width: 74%;
+  }
+  .cena-celular {
+    left: -14%;
+    width: 26%;
+  }
+  .cena-passo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .cena-passo .cena-passo__texto {
+    text-align: left;
+  }
+  .cena .cena-passo__no {
+    position: static;
+    margin-bottom: 0.9rem;
+  }
+  .cena-frase__texto {
+    margin-left: 0;
+  }
+  .cena-passo .cena-passo__texto p {
+    margin-left: 0;
+  }
+  .cena-passo .cena-passo__tela {
+    order: 0;
+    width: 100%;
+    margin-left: 0;
+  }
+  .cena-revisao {
+    min-height: 0;
+    padding-top: 0;
+  }
+  .cena-revisao__arte {
+    position: relative;
+    width: 100%;
+    height: 62vw;
+    margin-bottom: 1rem;
+  }
+  .cena-revisao__arte img {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 70%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 70%, transparent);
+  }
+  .cena-recursos__mapa {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    margin-top: 3rem;
+  }
+  .cena .cena-no {
+    grid-column: 1;
+    width: 100%;
+    margin-top: 0;
+  }
+  .cena-final__convite {
+    text-align: left;
+  }
+  .cena-final__convite .cena-lead {
+    margin-inline: 0;
+  }
+  .cena-final__convite .cena-botoes {
+    justify-content: flex-start;
+  }
+  .cena-final__lugar {
+    aspect-ratio: 390 / 300;
+  }
+  .cena-final__ceu,
+  .cena-final__colinas {
+    object-fit: cover;
+    object-position: 72% bottom;
+  }
+  .cena-final__colinas {
+    height: calc(67 / 439 * 100% * 1.95);
+  }
+}
+
+/* Fingers: every control at least 44px tall. */
+@media (pointer: coarse) {
+  .cena-pilula--cab,
+  .cena-marca {
+    min-height: 44px;
+  }
+  .cena-ja-tem a {
+    display: inline-block;
+    margin: -12px -6px;
+    padding: 12px 6px;
+  }
+}
+
+/* Scrolling measured slow: drop the header blur and the hero mist, keep the scene. */
+.cena-leve .cena-cab {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(14 16 52 / 0.9);
+}
+.cena-leve .cena-nevoa {
+  display: none;
+}
+/* Less motion (or the manual "lite" preference): the page is still and complete. */
+@media (prefers-reduced-motion: reduce) {
+  .cena [data-entra],
+  .cena .cena-sobe,
+  .cena .cena-estrela {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+  .cena .cena-escape,
+  .cena-viajante {
+    display: none;
+  }
+  .cena .cena-lente__faixa {
+    animation: none;
+  }
+}
+.cena-parada [data-entra],
+.cena-parada .cena-sobe,
+.cena-parada .cena-estrela {
+  opacity: 1;
+  transform: none;
+  animation: none;
+}
+.cena-parada .cena-escape {
+  display: none;
+}
+.cena-parada .cena-lente__faixa {
   animation: none;
 }
 
@@ -336,13 +1434,9 @@ select optgroup {
 .perf-lite.dark {
   --shadow-soft: 0 12px 32px -20px oklch(0 0 0 / 0.6);
 }
-.perf-lite .landing-panel,
 .perf-lite [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-}
-.perf-lite .landing-panel {
-  background: var(--color-card);
 }
 .perf-lite .react-flow__edge.animated path {
   animation: none;

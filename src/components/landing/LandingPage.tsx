@@ -1,11 +1,19 @@
+// The landing as one scene: a night of study, from dusk to dawn. The student's glasses open it; a
+// line of light leaves their cloud and runs down the page like a mind map (LinhaDeLuz); the same
+// hills hold the app at night and the invitation at dawn. Styles: "Landing scene" in styles.css.
 import { Link } from "@tanstack/react-router";
-import { MotionConfig, motion } from "framer-motion";
-import { isLiteMode } from "@/lib/performance";
-import { InstallAppButton } from "@/features/pwa/InstallInvitation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import "@fontsource/fraunces/latin-400.css";
 import "@fontsource/fraunces/latin-600.css";
-import { MindPortrait } from "./MindPortrait";
+import "@fontsource-variable/space-grotesk";
+import { ArrowRight, ChevronRight } from "lucide-react";
+import { InstallAppButton } from "@/features/pwa/InstallInvitation";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { useAuth } from "@/store/auth";
+import { CeuVivo } from "./CeuVivo";
+import { LinhaDeLuz } from "./LinhaDeLuz";
+import { useCena, useLuzNaBorda } from "./useCena";
+import retrato from "@/assets/landing/estudante-visor.webp";
 import passo1 from "@/assets/landing/passo1-novo-mapa.webp";
 import passo2 from "@/assets/landing/passo2-ramos.webp";
 import passo3 from "@/assets/landing/passo3-revisao.webp";
@@ -15,29 +23,10 @@ import vitrineCelular from "@/assets/landing/vitrine-celular.webp";
 import revisaoEstudante from "@/assets/landing/revisao-estudante.webp";
 import ceuClaro from "@/assets/landing/ceu-claro.webp";
 import ceuNoturno from "@/assets/landing/ceu-noturno.webp";
-import {
-  ArrowRight,
-  ChevronRight,
-  Download,
-  FolderTree,
-  GraduationCap,
-  Layers3,
-  Network,
-  Smartphone,
-  Sparkles,
-} from "lucide-react";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { useTheme } from "@/hooks/useTheme";
-import { useAuth } from "@/store/auth";
-
-const sectionFade = {
-  hidden: { opacity: 0, y: 36 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
-};
+// The hills of ceu-noturno, cut out so the laptop can rise from behind them; the dawn copy has the
+// same outline in the morning light.
+import colinasNoite from "@/assets/landing/colinas-noite.webp";
+import colinasAmanhecer from "@/assets/landing/colinas-amanhecer.webp";
 
 // Real screenshots of the app (demo account), taken by divulgacao/ferramentas/capturar_telas.mjs.
 const steps = [
@@ -63,73 +52,70 @@ const steps = [
 
 const features = [
   {
-    icon: Network,
     title: "Árvore ou grafo",
     body: "Organização automática em árvore, ou posições livres com conexões entre ramos.",
   },
   {
-    icon: GraduationCap,
     title: "Modo revisão",
     body: "Cada ramo vira um cartão de estudo, com revisão espaçada e o domínio do mapa em %.",
   },
   {
-    icon: Layers3,
     title: "Submapas",
     body: "Aprofunde um tema num mapa próprio sem poluir o panorama principal.",
   },
   {
-    icon: FolderTree,
     title: "Pastas e favoritos",
     body: "Separe mapas por assunto e deixe os mais usados a um clique.",
   },
   {
-    icon: Download,
     title: "Exportação",
     body: "PNG, SVG, Markdown ou JSON para backup e para levar a outra conta.",
   },
   {
-    icon: Smartphone,
     title: "No celular também",
     body: "Instale como app, edite com toque e continue de onde parou. Tudo é salvo sozinho.",
   },
 ];
 
+// Stars of the constellation in ceu-noturno.webp (pixels of the 1024 × 439 image). The line of
+// light reaches the one marked "entrada"; the laptop's branch leaves from "ramo".
+const STARS = [
+  [445, 259],
+  [513, 175],
+  [556, 228],
+  [622, 260],
+  [692, 136],
+  [725, 184],
+  [792, 215],
+  [849, 320],
+  [876, 226],
+  [782, 130],
+] as const;
+
+// Points of the little map that drifts across the lenses (in a 312 × 113 strip).
+const LENS_POINTS = [
+  [14, 38],
+  [44, 70],
+  [70, 30],
+  [98, 58],
+  [126, 26],
+  [150, 78],
+  [178, 44],
+  [206, 64],
+  [232, 22],
+  [258, 52],
+  [286, 36],
+  [302, 80],
+] as const;
+const LENS_COLORS = ["#5ea8ff", "#c9d6ff", "#00b1c4", "#ffa27a"];
+
+const PHRASE = "Você lê hoje, esquece amanhã. O Mindora traz de volta na hora certa.";
+const PHRASE_WORDS = PHRASE.split(" ");
+
 const scrollToId = (id: string) => {
   if (typeof document === "undefined") return;
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 };
-
-function Reveal({
-  children,
-  className = "",
-  delay = 0,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  delay?: number;
-}) {
-  return (
-    <motion.div
-      className={className}
-      variants={sectionFade}
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, amount: 0.2 }}
-      transition={{ delay }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground backdrop-blur">
-      <Sparkles size={12} />
-      {children}
-    </span>
-  );
-}
 
 /** Where a signed-in visitor continues: their maps, or the invite screen if not activated yet. */
 function useAppDestination() {
@@ -138,206 +124,333 @@ function useAppDestination() {
   return user.role === "superadmin" || user.accessGranted ? "/dashboard" : "/activate";
 }
 
-export function LandingPage() {
-  const { theme } = useTheme();
-  const appDestination = useAppDestination();
-  const [lite] = useState(isLiteMode);
-  const heroRef = useRef<HTMLElement>(null);
+/** Only the manual preference turns the scene still (localStorage "mindora-perf" = "lite"): the
+ * automatic lite mode would cut it on most notebooks, and the page measures itself instead
+ * (useCena adds .cena-leve when scrolling runs slow). */
+function readStill() {
+  try {
+    return window.localStorage.getItem("mindora-perf") === "lite";
+  } catch {
+    return false;
+  }
+}
 
-  // Dusk to night: the hero (sky, stars and the visor) darkens as it scrolls away.
-  useEffect(() => {
-    const hero = heroRef.current;
-    if (!hero) return;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const night = Math.min(1, Math.max(0, window.scrollY / (hero.offsetHeight * 0.85)));
-      hero.style.setProperty("--night", night.toFixed(3));
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  const navItems = useMemo(
-    () => [
-      { label: "Como funciona", id: "como-funciona" },
-      { label: "Recursos", id: "recursos" },
-    ],
-    [],
+function LogoMindora({ className = "" }: { className?: string }) {
+  const id = useId();
+  return (
+    <svg viewBox="0 0 512 512" aria-hidden="true" className={className}>
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2f6fe0" />
+          <stop offset="1" stopColor="#00a9c7" />
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="112" fill={`url(#${id})`} />
+      <g
+        transform="translate(112 112) scale(12)"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M12 18V5" />
+        <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" />
+        <path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" />
+        <path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" />
+        <path d="M18 18a4 4 0 0 0 2-7.464" />
+        <path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" />
+        <path d="M6 18a4 4 0 0 1-2-7.464" />
+        <path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" />
+      </g>
+    </svg>
   );
+}
+
+/** The logo forms in the middle and flies to the header, once per visit, in 1.2 s at most. Any
+ * click, key or scroll ends it at once. */
+function LogoIntro({ still }: { still: boolean }) {
+  const [show, setShow] = useState(() => {
+    if (typeof window === "undefined" || still) return false;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+    try {
+      return !window.sessionStorage.getItem("mindora-intro");
+    } catch {
+      return false;
+    }
+  });
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!show) return;
+    try {
+      window.sessionStorage.setItem("mindora-intro", "1");
+    } catch {
+      // Without storage the intro may play again on the next visit; nothing else changes.
+    }
+    const root = document.documentElement;
+    root.classList.add("cena-intro-ativa");
+    const end = () => setShow(false);
+    const fly = window.setTimeout(() => {
+      const logo = ref.current;
+      const target = document.querySelector("[data-cab-logo]");
+      if (!logo || !target) return end();
+      const a = logo.getBoundingClientRect();
+      const b = target.getBoundingClientRect();
+      logo.style.transform = `translate(${(b.left + b.width / 2 - (a.left + a.width / 2)).toFixed(1)}px, ${(b.top + b.height / 2 - (a.top + a.height / 2)).toFixed(1)}px) scale(${(b.width / a.width).toFixed(3)})`;
+      logo.classList.add("voa");
+    }, 420);
+    const done = window.setTimeout(end, 1200);
+    const events = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
+    events.forEach((name) => window.addEventListener(name, end, { passive: true, once: true }));
+    return () => {
+      window.clearTimeout(fly);
+      window.clearTimeout(done);
+      events.forEach((name) => window.removeEventListener(name, end));
+      root.classList.remove("cena-intro-ativa");
+    };
+  }, [show]);
+
+  if (!show) return null;
+  return (
+    <div className="cena-intro" aria-hidden="true">
+      <div ref={ref} className="cena-intro__logo">
+        <LogoMindora />
+      </div>
+    </div>
+  );
+}
+
+/** Words that rise one after another (45 ms apart). The accent words get the coral. */
+function RisingTitle({ text, accent, as: Tag }: { text: string; accent: string; as: "h1" | "h2" }) {
+  const [before, after] = text.split(accent);
+  let i = 0;
+  const words = (part: string, lit = false) =>
+    part
+      .split(/(\s+)/)
+      .filter(Boolean)
+      .map((word, k) =>
+        /^\s+$/.test(word) ? (
+          word
+        ) : (
+          <span
+            key={`${lit}-${k}`}
+            className="cena-sobe"
+            style={{ "--i": i++ } as React.CSSProperties}
+          >
+            {word}
+          </span>
+        ),
+      );
+  return (
+    <Tag aria-label={text}>
+      <span aria-hidden="true">
+        {words(before)}
+        <span className="cena-acesa">{words(accent, true)}</span>
+        {words(after)}
+      </span>
+    </Tag>
+  );
+}
+
+function LensStrip() {
+  const lines = LENS_POINTS.slice(0, -1).flatMap(([x1, y1], i) => {
+    const [x2, y2] = LENS_POINTS[i + 1];
+    const extra = i % 3 === 0 ? LENS_POINTS[i + 2] : undefined;
+    return [
+      <line
+        key={`a${i}`}
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke="#9cc8ff"
+        strokeWidth=".8"
+        opacity=".55"
+      />,
+      ...(extra
+        ? [
+            <line
+              key={`b${i}`}
+              x1={x1}
+              y1={y1}
+              x2={extra[0]}
+              y2={extra[1]}
+              stroke="#9cc8ff"
+              strokeWidth=".6"
+              opacity=".3"
+            />,
+          ]
+        : []),
+    ];
+  });
+  const strip = (
+    <svg viewBox="0 0 312 113" preserveAspectRatio="none">
+      {lines}
+      {LENS_POINTS.map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r={i % 4 === 0 ? 2.6 : 1.8} fill={LENS_COLORS[i % 4]} />
+      ))}
+    </svg>
+  );
+  // Two copies side by side sliding to -50%: the seam never shows.
+  return (
+    <div className="cena-lente" aria-hidden="true">
+      <div className="cena-lente__faixa">
+        {strip}
+        {strip}
+      </div>
+    </div>
+  );
+}
+
+export function LandingPage() {
+  const appDestination = useAppDestination();
+  const [still] = useState(readStill);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const mistRef = useRef<HTMLCanvasElement>(null);
+  const featuresRef = useRef<HTMLDivElement>(null);
+  useCena(pageRef, still);
+  useLuzNaBorda(featuresRef);
+
+  const primaryCta = appDestination ?? "/register";
 
   return (
-    <MotionConfig reducedMotion={lite ? "always" : "user"}>
-      <div className="min-h-dvh overflow-x-hidden bg-background text-foreground">
-        <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-          <img
-            src={`${import.meta.env.BASE_URL}hero-network-bg.jpg`}
-            alt=""
-            aria-hidden="true"
-            className={`fixed inset-0 h-full w-full object-cover transition-opacity duration-700 ${
-              theme === "dark" ? "opacity-15" : "opacity-[0.12] invert hue-rotate-180"
-            } blur-[1px]`}
-          />
-          <div className="landing-orb left-[-18%] top-[2%] h-[26rem] w-[26rem] text-primary/25" />
-          <div className="landing-orb right-[-16%] top-[20%] h-[28rem] w-[28rem] text-cyan-400/15" />
-          <div className="landing-orb bottom-[-16%] left-[18%] h-[30rem] w-[30rem] text-emerald-400/15" />
-          <div className="landing-grid absolute inset-0 opacity-60" />
+    <div ref={pageRef} data-cena className={`cena${still ? " cena-parada" : ""}`}>
+      <CeuVivo mistRef={mistRef} still={still} />
+      <div className="cena-estrelas" aria-hidden="true" />
+      <LinhaDeLuz still={still} />
+      <LogoIntro still={still} />
+
+      {/* The header floats over the scene and keeps the dark tokens on both themes. */}
+      <header className="cena-cab dark" data-cab data-fase="entardecer">
+        <button
+          type="button"
+          onClick={() => scrollToId("top")}
+          className="cena-marca"
+          aria-label="Mindora — início"
+        >
+          <span data-cab-logo className="cena-marca__logo">
+            <LogoMindora />
+          </span>
+          <span className="hidden min-[420px]:inline">Mindora</span>
+        </button>
+        <nav className="cena-cab__nav" aria-label="Seções">
+          <button type="button" onClick={() => scrollToId("app")}>
+            O app
+          </button>
+          <button type="button" onClick={() => scrollToId("como-funciona")}>
+            Como funciona
+          </button>
+          <button type="button" onClick={() => scrollToId("recursos")}>
+            Recursos
+          </button>
+        </nav>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <InstallAppButton />
+          <ThemeToggle compact />
+          {appDestination ? (
+            <Link to={appDestination} className="cena-pilula cena-pilula--coral cena-pilula--cab">
+              Meus mapas
+              <ChevronRight size={16} />
+            </Link>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="cena-pilula cena-pilula--vidro cena-pilula--cab hidden sm:inline-flex"
+              >
+                Entrar
+              </Link>
+              <Link to="/register" className="cena-pilula cena-pilula--coral cena-pilula--cab">
+                Criar conta
+              </Link>
+            </>
+          )}
         </div>
+      </header>
 
-        <header className="sticky top-0 z-50 border-b border-border/60 bg-background/72 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-            <button
-              type="button"
-              onClick={() => scrollToId("top")}
-              className="flex items-center gap-3 text-left"
-              aria-label="Mindora — início"
-            >
-              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[image:var(--gradient-hero)] text-primary-foreground shadow-[var(--shadow-soft)]">
-                <Network size={20} />
-              </span>
-              {/* Narrow phones keep only the logo so every header action fits. */}
-              <div className="hidden min-[420px]:block">
-                <div className="text-base font-semibold tracking-tight">Mindora</div>
-                <div className="hidden text-xs text-muted-foreground sm:block">
-                  Mapas mentais para estudar e planejar
-                </div>
-              </div>
-            </button>
-
-            <nav className="hidden items-center gap-6 lg:flex">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => scrollToId(item.id)}
-                  className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground pointer-coarse:py-3"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </nav>
-
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <InstallAppButton />
-              <ThemeToggle />
-              {appDestination ? (
-                <Link
-                  to={appDestination}
-                  className="inline-flex items-center gap-2 rounded-full bg-[image:var(--gradient-hero)] px-4 py-2 text-sm font-semibold pointer-coarse:min-h-11 text-primary-foreground shadow-[var(--shadow-soft)] transition-opacity hover:opacity-95"
-                >
-                  Meus mapas
-                  <ChevronRight size={16} />
+      <main id="top">
+        {/* Dusk. Three planes: the living sky far away, the student in the middle, a mist in front. */}
+        <section className="cena-abertura" data-ceu="abertura">
+          <div className="cena-retrato" data-cena-retrato data-paralaxe="0.18">
+            <img
+              src={retrato}
+              width={768}
+              height={1024}
+              alt="Estudante com óculos futuristas; nas lentes aparece um mapa de ideias conectadas, e uma nuvem sai pela lateral dos óculos."
+              fetchPriority="high"
+              decoding="async"
+              draggable={false}
+            />
+            <div className="cena-retrato__luz" aria-hidden="true" />
+            <LensStrip />
+            {["#ffa27a", "#ffc6b0", "#b48cff", "#5ea8ff"].map((color, i) => (
+              <span
+                key={color}
+                className="cena-escape"
+                aria-hidden="true"
+                style={{
+                  color,
+                  animationDelay: `${i * 2.5}s`,
+                  top: `${((440 + (i % 2) * 14 - (i === 2 ? 24 : 0)) / 1024) * 100}%`,
+                }}
+              />
+            ))}
+          </div>
+          <canvas ref={mistRef} className="cena-nevoa" aria-hidden="true" data-paralaxe="-0.12" />
+          <div className="cena-abertura__texto">
+            <div>
+              <RisingTitle as="h1" text="Ideias que você não esquece." accent="não esquece" />
+              <p className="cena-lead">
+                Monte o mapa mental do conteúdo em minutos e revise com cartões que voltam na hora
+                certa. No computador ou no celular, grátis para começar.
+              </p>
+              <div className="cena-botoes">
+                <Link to={primaryCta} className="cena-pilula cena-pilula--coral">
+                  {appDestination ? "Abrir meus mapas" : "Começar grátis"}
+                  <ArrowRight size={16} />
                 </Link>
-              ) : (
-                <>
-                  <Link
-                    to="/login"
-                    className="hidden rounded-full px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted sm:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-                  >
-                    Entrar
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="inline-flex items-center gap-2 rounded-full bg-[image:var(--gradient-hero)] px-4 py-2 text-sm font-semibold pointer-coarse:min-h-11 text-primary-foreground shadow-[var(--shadow-soft)] transition-opacity hover:opacity-95"
-                  >
-                    Criar conta
-                    <ChevronRight size={16} />
-                  </Link>
-                </>
+                <button
+                  type="button"
+                  onClick={() => scrollToId("como-funciona")}
+                  className="cena-pilula cena-pilula--vidro"
+                >
+                  Como funciona
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+              {!appDestination && (
+                <p className="cena-ja-tem">
+                  Já tem conta? <Link to="/login">Entrar</Link>
+                </p>
               )}
             </div>
           </div>
-        </header>
+        </section>
 
-        <main id="top">
-          <section ref={heroRef} className="hero-dusk relative isolate overflow-hidden">
-            <div
-              className="hero-stars pointer-events-none absolute inset-0 -z-10"
-              aria-hidden="true"
+        {/* Night falls on the place: the laptop rises from behind the hills, lit by the map. */}
+        <section id="app" className="cena-lugar">
+          <div className="cena-bloco cena-lugar__titulo" data-entra>
+            <h2>
+              Seu conteúdo, <span className="cena-acesa">em um mapa só</span>.
+            </h2>
+            <p className="cena-lead">
+              Fotossíntese inteira numa tela: no computador para montar, no celular para revisar.
+            </p>
+          </div>
+          <div className="cena-paisagem" data-ceu="noite" data-prog data-entra>
+            <img
+              className="cena-paisagem__ceu"
+              src={ceuNoturno}
+              width={1024}
+              height={439}
+              alt=""
+              decoding="async"
             />
-            <div
-              className="hero-fade pointer-events-none absolute inset-x-0 bottom-0 z-20 h-28"
-              aria-hidden="true"
-            />
-
-            <div className="relative z-10 mx-auto grid min-h-[calc(100svh-4.75rem)] max-w-7xl items-center gap-6 px-4 pb-16 pt-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:gap-10 lg:px-8 lg:py-16">
-              <motion.div
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.7 }}
-                className="order-2 max-w-2xl lg:order-1"
-              >
-                <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#C9D6FF]/80">
-                  Mapas mentais · revisão espaçada
-                </p>
-                <h1 className="font-display-serif mt-5 text-5xl font-semibold leading-[1.02] text-balance sm:text-6xl lg:text-7xl">
-                  Ideias que você <span className="dusk-accent">não esquece</span>.
-                </h1>
-                <p className="mt-6 max-w-xl text-base leading-7 text-[#C9D6FF] sm:text-lg">
-                  Monte o mapa mental do conteúdo em minutos e revise com cartões que voltam na hora
-                  certa. No computador ou no celular, grátis para começar.
-                </p>
-                <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                  <Link
-                    to={appDestination ?? "/register"}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FFA27A] px-6 py-3 text-sm font-semibold text-[#141a3a] shadow-[0_18px_40px_-18px_rgba(255,162,122,0.8)] transition duration-300 hover:-translate-y-0.5 hover:bg-[#ffb391] pointer-coarse:min-h-11"
-                  >
-                    {appDestination ? "Abrir meus mapas" : "Começar grátis"}
-                    <ArrowRight size={16} />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => scrollToId("como-funciona")}
-                    className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10 pointer-coarse:min-h-11"
-                  >
-                    Como funciona
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-                {!appDestination && (
-                  <p className="mt-5 text-sm text-[#C9D6FF]/80">
-                    Já tem conta?{" "}
-                    <Link
-                      to="/login"
-                      className="font-medium text-white underline-offset-4 hover:underline"
-                    >
-                      Entrar
-                    </Link>
-                  </p>
-                )}
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.12, duration: 0.9 }}
-                className="order-1 mx-auto w-full max-w-[230px] sm:max-w-[340px] lg:order-2 lg:max-w-[560px]"
-              >
-                <MindPortrait />
-              </motion.div>
-            </div>
-          </section>
-
-          {/* Showcase: the real app on a laptop and on a phone (demo account screenshots). */}
-          <section id="vitrine" className="mx-auto max-w-6xl px-4 pb-6 pt-16 sm:px-6 lg:px-8">
-            <Reveal className="mx-auto max-w-3xl text-center">
-              <SectionLabel>O app de verdade</SectionLabel>
-              <h2 className="font-display-serif mt-5 text-3xl font-semibold sm:text-5xl">
-                Seu conteúdo, <span className="title-accent">em um mapa só</span>.
-              </h2>
-              <p className="mt-4 text-base leading-7 text-muted-foreground sm:text-lg">
-                Fotossíntese inteira numa tela: no computador para montar, no celular para revisar.
-              </p>
-            </Reveal>
-            <Reveal delay={0.08} className="relative mx-auto mt-12 max-w-5xl pb-10 sm:pb-16">
-              <div className="rounded-[22px] border border-border/70 bg-[#0b0f19] p-2 shadow-[var(--shadow-soft)] sm:p-3">
+            <div className="cena-app">
+              <span className="cena-alvo" data-ramo-de="estrela" aria-hidden="true" />
+              <div className="cena-app__brilho" aria-hidden="true" />
+              <div className="cena-tela">
                 <img
                   src={vitrineComputador}
                   alt="Editor do Mindora no computador com o mapa Fotossíntese (Enem) organizado em árvore: O que é, Onde acontece, Fases, Equação e Fatores."
@@ -345,12 +458,10 @@ export function LandingPage() {
                   height={1000}
                   loading="lazy"
                   decoding="async"
-                  className="block w-full rounded-[14px]"
                 />
               </div>
-              {/* Laptop base. */}
-              <div className="mx-auto h-3 w-[104%] -translate-x-[2%] rounded-b-[18px] bg-gradient-to-b from-[#2a3350] to-[#121726] sm:h-4" />
-              <div className="absolute -bottom-2 right-2 w-[24%] min-w-[96px] max-w-[210px] rounded-[26px] border border-border/70 bg-[#0b0f19] p-1.5 shadow-[0_30px_60px_-20px_rgba(6,9,15,0.7)] sm:right-6 sm:rounded-[34px] sm:p-2">
+              <div className="cena-app__base" aria-hidden="true" />
+              <div className="cena-celular">
                 <img
                   src={vitrineCelular}
                   alt="O mesmo mapa no celular, com a barra de ferramentas e o botão + Filho."
@@ -358,189 +469,201 @@ export function LandingPage() {
                   height={1298}
                   loading="lazy"
                   decoding="async"
-                  className="block w-full rounded-[20px] sm:rounded-[26px]"
                 />
               </div>
-            </Reveal>
-          </section>
-
-          <section id="como-funciona" className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
-            <Reveal className="mx-auto max-w-3xl text-center">
-              <SectionLabel>Como funciona</SectionLabel>
-              <h2 className="font-display-serif mt-5 text-3xl font-semibold sm:text-5xl">
-                Do primeiro balão ao mapa pronto em{" "}
-                <span className="title-accent">três passos</span>.
-              </h2>
-            </Reveal>
-            <div className="mt-12 grid gap-5 md:grid-cols-3">
-              {steps.map((step, index) => (
-                <Reveal key={step.title} delay={index * 0.06}>
-                  <div className="landing-panel h-full overflow-hidden rounded-[28px]">
-                    <img
-                      src={step.image}
-                      alt={step.alt}
-                      width={960}
-                      height={600}
-                      loading="lazy"
-                      decoding="async"
-                      className="aspect-[16/10] w-full border-b border-border/60 object-cover object-left-top"
-                    />
-                    <div className="p-6">
-                      <span className="grid h-10 w-10 place-items-center rounded-2xl bg-primary/10 text-sm font-semibold text-primary">
-                        {index + 1}
-                      </span>
-                      <h3 className="mt-5 text-xl font-semibold">{step.title}</h3>
-                      <p className="mt-3 text-sm leading-7 text-muted-foreground">{step.body}</p>
-                    </div>
-                  </div>
-                </Reveal>
-              ))}
             </div>
-          </section>
-
-          {/* The differentiator, in the hero's art direction: review mode. */}
-          <section id="modo-revisao" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-            <Reveal>
-              <div className="relative isolate overflow-hidden rounded-[32px] border border-white/10 bg-[#0B1230] text-[#F3F5FF] shadow-[var(--shadow-soft)] lg:min-h-[540px]">
-                <img
-                  src={revisaoEstudante}
-                  alt="A estudante de óculos olha para o celular, de onde sobem cartões de estudo luminosos ligados por linhas de luz."
-                  width={1024}
-                  height={576}
-                  loading="lazy"
-                  decoding="async"
-                  className="block h-56 w-full object-cover object-[72%_center] sm:h-80 lg:absolute lg:inset-0 lg:-z-10 lg:h-full"
-                />
-                <div className="pointer-events-none absolute inset-0 -z-10 hidden bg-[linear-gradient(90deg,#0B1230_0%,rgba(11,18,48,0.94)_32%,rgba(11,18,48,0.35)_58%,transparent_78%)] lg:block" />
-                <div className="relative p-8 sm:p-10 lg:max-w-[50%] lg:py-20 lg:pl-14">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#C9D6FF]/80">
-                    Modo Revisão
-                  </p>
-                  <h2 className="font-display-serif mt-4 text-3xl font-semibold sm:text-5xl">
-                    Seu mapa vira <span className="dusk-accent">cartão de revisão</span>.
-                  </h2>
-                  <ul className="mt-6 space-y-3 text-sm leading-6 text-[#C9D6FF] sm:text-base">
-                    {[
-                      "Cada ramo do mapa vira um cartão, sem você digitar nada de novo.",
-                      "Espaço mostra a resposta; 1, 2 ou 3 dizem o quanto você lembrou.",
-                      "O app marca a próxima revisão e mostra o quanto do mapa você já domina.",
-                    ].map((item) => (
-                      <li key={item} className="flex gap-3">
-                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFA27A]" />
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                  <Link
-                    to={appDestination ?? "/register"}
-                    className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#FFA27A] px-6 py-3 text-sm font-semibold text-[#141a3a] transition hover:bg-[#ffb391] pointer-coarse:min-h-11"
-                  >
-                    {appDestination ? "Revisar meus mapas" : "Experimentar grátis"}
-                    <ArrowRight size={16} />
-                  </Link>
-                </div>
-              </div>
-            </Reveal>
-          </section>
-
-          <section id="recursos" className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
-            <Reveal className="mx-auto max-w-3xl text-center">
-              <SectionLabel>Recursos</SectionLabel>
-              <h2 className="font-display-serif mt-5 text-3xl font-semibold sm:text-5xl">
-                O essencial à vista, o resto <span className="title-accent">a um clique</span>.
-              </h2>
-            </Reveal>
-            <div className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {features.map((feature, index) => {
-                const Icon = feature.icon;
-                return (
-                  <Reveal key={feature.title} delay={index * 0.05}>
-                    <div className="landing-panel h-full rounded-[28px] p-6">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                        <Icon size={20} />
-                      </div>
-                      <h3 className="mt-5 text-xl font-semibold">{feature.title}</h3>
-                      <p className="mt-3 text-sm leading-7 text-muted-foreground">{feature.body}</p>
-                    </div>
-                  </Reveal>
-                );
-              })}
-            </div>
-          </section>
-        </main>
-
-        {/* The page ends under the sky: a soft morning on the light theme, the night on the dark one.
-            The morning image starts in the page's own white, so it needs no fade on top. */}
-        <footer className="relative isolate overflow-hidden text-foreground dark:text-[#F3F5FF]">
-          <img
-            src={ceuClaro}
-            alt=""
-            aria-hidden="true"
-            width={1024}
-            height={439}
-            loading="lazy"
-            decoding="async"
-            className="pointer-events-none absolute inset-0 -z-20 h-full w-full object-cover object-[60%_bottom] dark:hidden"
-          />
-          <img
-            src={ceuNoturno}
-            alt=""
-            aria-hidden="true"
-            width={1024}
-            height={439}
-            loading="lazy"
-            decoding="async"
-            className="pointer-events-none absolute inset-0 -z-20 hidden h-full w-full object-cover object-[60%_bottom] dark:block"
-          />
-          <div className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(to_bottom,var(--color-background)_0%,transparent_12%)] dark:bg-[linear-gradient(to_bottom,var(--color-background)_0%,rgba(6,9,15,0.15)_30%,transparent_60%,rgba(6,9,15,0.55)_100%)]" />
-          <div className="mx-auto max-w-7xl px-4 pb-8 pt-40 sm:px-6 sm:pt-48 lg:px-8">
-            <Reveal className="max-w-2xl">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-muted-foreground dark:text-[#C9D6FF]/80">
-                Pronto para começar
-              </p>
-              <h2 className="font-display-serif mt-4 text-3xl font-semibold sm:text-5xl">
-                Crie sua conta e monte o primeiro mapa <span className="title-accent">hoje</span>.
-              </h2>
-              <p className="mt-4 text-base leading-7 text-muted-foreground dark:text-[#C9D6FF]">
-                É grátis para começar, no plano Free. Crie a conta, confirme o e-mail e pronto: você
-                já monta o primeiro mapa.
-              </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link
-                  to={appDestination ?? "/register"}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FFA27A] px-6 py-3 text-sm font-semibold text-[#141a3a] transition hover:bg-[#ffb391] pointer-coarse:min-h-11"
-                >
-                  {appDestination ? "Abrir meus mapas" : "Criar conta grátis"}
-                  <ArrowRight size={16} />
-                </Link>
-                {!appDestination && (
-                  <Link
-                    to="/login"
-                    className="inline-flex items-center justify-center rounded-full border border-border bg-white/70 px-6 py-3 text-sm font-semibold text-foreground backdrop-blur-sm transition-colors hover:bg-white dark:border-white/25 dark:bg-white/5 dark:text-white dark:backdrop-blur-none dark:hover:bg-white/10 pointer-coarse:min-h-11"
-                  >
-                    Já tenho conta
-                  </Link>
-                )}
-              </div>
-            </Reveal>
-
-            <div className="mt-24 flex flex-col gap-4 border-t pt-6 sm:flex-row sm:items-center sm:justify-between sm:mt-32 border-foreground/10 dark:border-white/10">
-              <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[image:var(--gradient-hero)] text-primary-foreground">
-                  <Network size={18} />
-                </span>
-                <div>
-                  <div className="text-sm font-semibold">Mindora</div>
-                  <div className="text-xs text-muted-foreground dark:text-[#C9D6FF]/80">
-                    Mapas mentais para estudar e planejar
-                  </div>
-                </div>
-              </div>
-              <ThemeToggle />
-            </div>
+            <img
+              className="cena-paisagem__colinas"
+              src={colinasNoite}
+              width={1024}
+              height={67}
+              alt=""
+              decoding="async"
+            />
+            <div className="cena-paisagem__reflexo" aria-hidden="true" />
+            {STARS.map(([x, y], i) => (
+              <span
+                key={i}
+                className="cena-estrela"
+                aria-hidden="true"
+                style={{ "--x": x / 1024, "--y": y / 439, "--i": i } as React.CSSProperties}
+                {...(i === 9 ? { "data-trilha": 1 } : {})}
+                {...(i === 1 ? { "data-ancora": "estrela" } : {})}
+              />
+            ))}
           </div>
-        </footer>
-      </div>
-    </MotionConfig>
+        </section>
+
+        {/* Night: the map grows, step by step, along the line. */}
+        <section id="como-funciona" className="cena-passos">
+          <div className="cena-bloco" data-entra>
+            <h2 className="cena-passos__titulo">
+              Do primeiro balão ao mapa pronto em <span className="cena-acesa">três passos</span>.
+            </h2>
+          </div>
+          <ol className="cena-bloco cena-passos__lista">
+            {steps.map((step, index) => (
+              <li key={step.title} className={`cena-passo cena-passo--${index + 1}`} data-entra>
+                <div className="cena-passo__texto">
+                  <span className="cena-passo__no" data-trilha={index + 2} aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <h3>{step.title}</h3>
+                  <p>{step.body}</p>
+                </div>
+                <div className="cena-passo__tela">
+                  <img
+                    src={step.image}
+                    alt={step.alt}
+                    width={960}
+                    height={600}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* The sentence lights up word by word while it is read. */}
+        <section className="cena-frase" aria-label={PHRASE}>
+          <p className="cena-bloco" data-ler aria-hidden="true">
+            <span className="cena-frase__no" data-trilha={5} />
+            <span className="cena-frase__texto">
+              {PHRASE_WORDS.map((word, i) => (
+                <span key={i}>
+                  {/* "hora certa." takes the coral once read. */}
+                  <span
+                    className={i >= PHRASE_WORDS.length - 2 ? "palavra palavra--acesa" : "palavra"}
+                  >
+                    {word}
+                  </span>{" "}
+                </span>
+              ))}
+            </span>
+          </p>
+        </section>
+
+        {/* Deep night: each branch reviewed becomes a star that stays lit. */}
+        <section id="modo-revisao" className="cena-revisao">
+          <div className="cena-revisao__arte" data-entra>
+            <img
+              src={revisaoEstudante}
+              alt="A estudante de óculos olha para o celular, de onde sobem cartões de estudo luminosos ligados por linhas de luz."
+              width={1024}
+              height={576}
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <div className="cena-bloco cena-revisao__texto" data-entra>
+            <span className="cena-revisao__no" data-trilha={6} aria-hidden="true" />
+            <h2>
+              Seu mapa vira <span className="cena-acesa">cartão de revisão</span>.
+            </h2>
+            <ul>
+              {[
+                "Cada ramo do mapa vira um cartão, sem você digitar nada de novo.",
+                "Espaço mostra a resposta; 1, 2 ou 3 dizem o quanto você lembrou.",
+                "O app marca a próxima revisão e mostra o quanto do mapa você já domina.",
+              ].map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <Link to={primaryCta} className="cena-pilula cena-pilula--coral">
+              {appDestination ? "Revisar meus mapas" : "Experimentar grátis"}
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+        </section>
+
+        {/* Small hours: the whole constellation, calm. Each feature is a node of the map. */}
+        <section id="recursos" className="cena-recursos">
+          <div className="cena-bloco cena-recursos__cabeca" data-entra>
+            <h2>
+              O essencial à vista, o resto <span className="cena-acesa">a um clique</span>.
+            </h2>
+            <span
+              className="cena-recursos__no"
+              data-trilha={7}
+              data-ancora="recursos"
+              aria-hidden="true"
+            />
+          </div>
+          <div ref={featuresRef} className="cena-bloco cena-recursos__mapa">
+            {features.map((feature, index) => (
+              <article
+                key={feature.title}
+                className={`cena-no cena-no--${index + 1}`}
+                data-entra
+                style={{ "--i": index } as React.CSSProperties}
+              >
+                <span className="cena-no__ponto" data-ramo-de="recursos" aria-hidden="true" />
+                <h3>{feature.title}</h3>
+                <p>{feature.body}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      </main>
+
+      {/* Dawn on the same hills. What was reviewed is still lit in the morning sky. */}
+      <footer className="cena-final" data-ceu="amanhecer">
+        <div className="cena-bloco cena-final__convite" data-entra>
+          <span className="cena-final__no" data-trilha={8} aria-hidden="true" />
+          <h2>
+            Crie sua conta e monte o primeiro mapa <span className="cena-acesa">hoje</span>.
+          </h2>
+          <p className="cena-lead">
+            É grátis para começar, no plano Free. Crie a conta, confirme o e-mail e pronto: você já
+            monta o primeiro mapa.
+          </p>
+          <div className="cena-botoes">
+            <Link to={primaryCta} className="cena-pilula cena-pilula--coral">
+              {appDestination ? "Abrir meus mapas" : "Criar conta grátis"}
+              <ArrowRight size={16} />
+            </Link>
+            {!appDestination && (
+              <Link to="/login" className="cena-pilula cena-pilula--clara">
+                Já tenho conta
+              </Link>
+            )}
+          </div>
+        </div>
+        <div className="cena-final__lugar" aria-hidden="true">
+          <img
+            className="cena-final__ceu"
+            src={ceuClaro}
+            width={1024}
+            height={439}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+          <img
+            className="cena-final__colinas"
+            src={colinasAmanhecer}
+            width={1024}
+            height={67}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+        <div className="cena-final__rodape">
+          <div className="cena-bloco cena-final__linha">
+            <div className="flex items-center gap-3">
+              <LogoMindora className="h-10 w-10" />
+              <div>
+                <div className="text-sm font-semibold">Mindora</div>
+                <div className="text-xs opacity-90">Mapas mentais para estudar e planejar</div>
+              </div>
+            </div>
+            <ThemeToggle />
+          </div>
+        </div>
+      </footer>
+    </div>
   );
 }
