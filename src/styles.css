@@ -237,8 +237,9 @@ select optgroup {
     #06090f 30%,
     #06090f 78%,
     #2a2f5e 84%,
-    #eeeffb 90%,
-    #fae8df 100%
+    #c6c9e0 90%,
+    #ecd8d2 97%,
+    #2b2c22 100%
   );
 }
 .cena :focus-visible {
@@ -749,12 +750,15 @@ select optgroup {
   position: relative;
   z-index: 1;
   width: 100%;
-  aspect-ratio: 1024 / 439;
+  aspect-ratio: 1493 / 640;
   margin-top: -6vw;
   isolation: isolate;
   /* The place is there from the start; only its stars wait (no rise on the whole landscape). */
   opacity: 1;
   transform: none;
+  /* The grass melts into the night below instead of ending on a straight edge. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent);
+  mask-image: linear-gradient(to bottom, #000 84%, transparent);
 }
 .cena-paisagem__ceu {
   position: absolute;
@@ -773,7 +777,7 @@ select optgroup {
   z-index: 4;
   display: block;
   width: 100%;
-  height: calc(67 / 439 * 100%);
+  height: calc(128 / 640 * 100%);
 }
 /* The light of the screen on the hills (only where there is a hill). */
 .cena-paisagem__reflexo {
@@ -782,7 +786,7 @@ select optgroup {
   bottom: 0;
   left: 0;
   z-index: 5;
-  height: calc(67 / 439 * 100%);
+  height: calc(128 / 640 * 100%);
   pointer-events: none;
   mix-blend-mode: screen;
   background:
@@ -815,7 +819,8 @@ select optgroup {
 }
 .cena-app {
   position: absolute;
-  bottom: calc(22 / 439 * 100%);
+  /* Its base stays below the hills' outline (lowest point 564 of 640 in its stretch). */
+  bottom: calc(56 / 640 * 100%);
   left: 7%;
   z-index: 3;
   width: 40%;
@@ -1204,37 +1209,24 @@ select optgroup {
 }
 .cena-final__lugar {
   position: relative;
-  aspect-ratio: 1024 / 439;
+  aspect-ratio: 1493 / 640;
   margin-top: -2vw;
 }
-.cena-final__ceu,
-.cena-final__colinas {
+.cena-final__ceu {
   position: absolute;
-  left: 0;
+  inset: 0;
   display: block;
   width: 100%;
-}
-.cena-final__ceu {
-  inset: 0;
   height: 100%;
-  /* Only the sky and the map drawn in it: its own hills give way to the night's outline. */
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 35%,
-    #000 80%,
-    transparent 90%
-  );
-  mask-image: linear-gradient(to bottom, transparent 0, #000 35%, #000 80%, transparent 90%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 30%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 30%);
 }
-.cena-final__colinas {
-  bottom: 0;
-  height: calc(67 / 439 * 100%);
-}
+/* The footer stands on the morning grass (the photo's last row continues below it). */
 .cena-final__rodape {
   margin-top: -1px;
   padding: 2.5rem 0 2rem;
-  background: #8e91c6;
+  background: linear-gradient(#404033, #2b2c22);
+  color: #f3f5ff;
 }
 .cena-final__linha {
   display: flex;
@@ -1287,17 +1279,17 @@ select optgroup {
   .cena-paisagem__ceu,
   .cena-paisagem__colinas {
     object-fit: cover;
-    object-position: 72% bottom;
+    object-position: 80% bottom;
   }
   .cena-paisagem__reflexo {
     display: none;
   }
-  /* The image covers a taller box: x maps through the crop (72% anchor). */
+  /* The image covers a taller box: x maps through the crop (80% anchor). */
   .cena-estrela {
-    left: calc((var(--x) * 3.349 - 1.691) * 100%);
+    left: calc((var(--x) * 3.35 - 1.88) * 100%);
   }
   .cena-app {
-    bottom: 3%;
+    bottom: 8%;
     left: 16%;
     width: 74%;
   }
@@ -1363,13 +1355,9 @@ select optgroup {
   .cena-final__lugar {
     aspect-ratio: 390 / 300;
   }
-  .cena-final__ceu,
-  .cena-final__colinas {
+  .cena-final__ceu {
     object-fit: cover;
-    object-position: 72% bottom;
-  }
-  .cena-final__colinas {
-    height: calc(67 / 439 * 100% * 1.95);
+    object-position: 60% bottom;
   }
 }
 

@@ -55,10 +55,10 @@ void main(){
   float madrugada=passo(mix(uMarcos.z,uMarcos.w,.55),uMarcos.w-200.,px.y);
   funda=mix(funda,vec3(.05,.07,.17)+vec3(.04,.03,.08)*fita,madrugada);
   cor=mix(cor,funda,fechada);
-  // Dawn: lavender light from the top, peach near the hills (the colors of ceu-claro.webp).
+  // Dawn: light lavender, settling into the top of paisagem-amanhecer.webp (#afb6d3).
   float aurora=passo(uMarcos.w-150.,uMarcos.w+250.,y);
-  vec3 manha=mix(vec3(.40,.38,.62),vec3(.957,.953,.984),passo(uMarcos.w,uMarcos.w+300.,y));
-  manha=mix(manha,vec3(.98,.91,.875),passo(uMarcos.w+260.,uCss.y,y));
+  vec3 manha=mix(vec3(.40,.38,.62),vec3(.83,.84,.92),passo(uMarcos.w,uMarcos.w+300.,y));
+  manha=mix(manha,vec3(.686,.714,.827),passo(uMarcos.w+300.,uMarcos.w+900.,y));
   manha+=vec3(.02,.0,.03)*fita;
   cor=mix(cor,manha,aurora);
   cor+=(hash(gl_FragCoord.xy+fract(uTempo))-.5)/255.;

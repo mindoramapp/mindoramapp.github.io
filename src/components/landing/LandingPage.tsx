@@ -21,12 +21,11 @@ import vitrineComputador from "@/assets/landing/vitrine-computador.webp";
 import vitrineCelular from "@/assets/landing/vitrine-celular.webp";
 // Mood images generated with Gemini from the prompts in divulgacao/referencias/PROMPTS_GEMINI.md.
 import revisaoEstudante from "@/assets/landing/revisao-estudante.webp";
-import ceuClaro from "@/assets/landing/ceu-claro.webp";
-import ceuNoturno from "@/assets/landing/ceu-noturno.webp";
-// The hills of ceu-noturno, cut out so the laptop can rise from behind them; the dawn copy has the
-// same outline in the morning light.
+// The same place in two lights (1493 × 640, same hills; prompts in prototipo.local/
+// PROMPTS-PAISAGEM.md). The night's hills are also cut out, so the laptop rises from behind them.
+import paisagemNoite from "@/assets/landing/paisagem-noite.webp";
+import paisagemAmanhecer from "@/assets/landing/paisagem-amanhecer.webp";
 import colinasNoite from "@/assets/landing/colinas-noite.webp";
-import colinasAmanhecer from "@/assets/landing/colinas-amanhecer.webp";
 
 // Real screenshots of the app (demo account), taken by divulgacao/ferramentas/capturar_telas.mjs.
 const steps = [
@@ -77,19 +76,19 @@ const features = [
   },
 ];
 
-// Stars of the constellation in ceu-noturno.webp (pixels of the 1024 × 439 image). The line of
-// light reaches the one marked "entrada"; the laptop's branch leaves from "ramo".
+// Stars of the constellation in paisagem-noite.webp (pixels of the 1493 × 640 image). The line of
+// light reaches the top one (index 9); the laptop's branch leaves from the lowest left one (0).
 const STARS = [
-  [445, 259],
-  [513, 175],
-  [556, 228],
-  [622, 260],
-  [692, 136],
-  [725, 184],
-  [792, 215],
-  [849, 320],
-  [876, 226],
-  [782, 130],
+  [1026, 257],
+  [1094, 203],
+  [1112, 204],
+  [1130, 203],
+  [1117, 306],
+  [1199, 149],
+  [1299, 195],
+  [1255, 236],
+  [1197, 90],
+  [1122, 86],
 ] as const;
 
 // Points of the little map that drifts across the lenses (in a 312 × 113 strip).
@@ -441,10 +440,11 @@ export function LandingPage() {
           <div className="cena-paisagem" data-ceu="noite" data-prog data-entra>
             <img
               className="cena-paisagem__ceu"
-              src={ceuNoturno}
-              width={1024}
-              height={439}
+              src={paisagemNoite}
+              width={1493}
+              height={640}
               alt=""
+              loading="lazy"
               decoding="async"
             />
             <div className="cena-app">
@@ -475,8 +475,8 @@ export function LandingPage() {
             <img
               className="cena-paisagem__colinas"
               src={colinasNoite}
-              width={1024}
-              height={67}
+              width={1493}
+              height={128}
               alt=""
               decoding="async"
             />
@@ -486,9 +486,9 @@ export function LandingPage() {
                 key={i}
                 className="cena-estrela"
                 aria-hidden="true"
-                style={{ "--x": x / 1024, "--y": y / 439, "--i": i } as React.CSSProperties}
+                style={{ "--x": x / 1493, "--y": y / 640, "--i": i } as React.CSSProperties}
                 {...(i === 9 ? { "data-trilha": 1 } : {})}
-                {...(i === 1 ? { "data-ancora": "estrela" } : {})}
+                {...(i === 0 ? { "data-ancora": "estrela" } : {})}
               />
             ))}
           </div>
@@ -634,18 +634,9 @@ export function LandingPage() {
         <div className="cena-final__lugar" aria-hidden="true">
           <img
             className="cena-final__ceu"
-            src={ceuClaro}
-            width={1024}
-            height={439}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-          <img
-            className="cena-final__colinas"
-            src={colinasAmanhecer}
-            width={1024}
-            height={67}
+            src={paisagemAmanhecer}
+            width={1493}
+            height={640}
             alt=""
             loading="lazy"
             decoding="async"
