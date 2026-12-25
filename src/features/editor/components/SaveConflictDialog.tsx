@@ -110,7 +110,7 @@ export function SaveConflictDialog({ map, latest, local, onResolved }: Props) {
             type="button"
             disabled={busy}
             onClick={() => void keepAsCopy()}
-            className="w-full rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+            className="w-full rounded-full pointer-coarse:min-h-11 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
           >
             {busy ? "Criando a cópia…" : "Guardar a minha versão como cópia"}
           </button>
@@ -118,7 +118,7 @@ export function SaveConflictDialog({ map, latest, local, onResolved }: Props) {
             type="button"
             disabled={busy}
             onClick={() => void download()}
-            className="w-full rounded-full border px-4 py-2 text-sm hover:bg-muted disabled:opacity-60"
+            className="w-full rounded-full pointer-coarse:min-h-11 border px-4 py-2 text-sm hover:bg-muted disabled:opacity-60"
           >
             Baixar a minha versão em arquivo
           </button>
@@ -127,7 +127,7 @@ export function SaveConflictDialog({ map, latest, local, onResolved }: Props) {
               type="button"
               disabled={busy}
               onClick={() => onResolved({ open: latest })}
-              className="w-full rounded-full px-4 py-2 text-sm text-muted-foreground hover:bg-muted disabled:opacity-60"
+              className="w-full rounded-full pointer-coarse:min-h-11 px-4 py-2 text-sm text-muted-foreground hover:bg-muted disabled:opacity-60"
             >
               Abrir a versão salva e descartar a desta tela
             </button>

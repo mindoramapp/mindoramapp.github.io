@@ -39,6 +39,7 @@ import { MindNode } from "./MindNode";
 import { FloatingPanel, PanelDockItem, type PanelPosition } from "./FloatingPanel";
 import { useEditorPanels } from "@/features/editor/panelsStore";
 import { discardDraft, settleDraft, versionOf, writeDraft } from "@/features/editor/draftBackup";
+import { watchForRetry } from "@/features/editor/saveRetry";
 import {
   createMapSaver,
   type MapContent,
@@ -99,6 +100,7 @@ import { fitsLimit, limitOf, PlanLimitError, useEntitlements } from "@/features/
 import {
   createBlankMap,
   getMap,
+  isUnframed,
   saveMapContent,
   updateMapViewport,
   upsertMap,
@@ -509,6 +511,10 @@ function EditorInner({
   );
   const conflictRef = useRef(conflict);
   conflictRef.current = conflict;
+  // Opened with a draft that needs a decision: nothing is written until the person decides (the
+  // editor then starts over). The tree view rearranges nodes on its own, and saving that would
+  // replace the very draft being asked about.
+  const [openedInConflict] = useState(() => Boolean(initialConflict));
 
   const [saver] = useState(() =>
     createMapSaver(
@@ -535,7 +541,7 @@ function EditorInner({
           saveFailureNotified.current = true;
           reportActionError(
             error,
-            "Não foi possível salvar no servidor. Suas alterações ficaram guardadas neste aparelho e serão enviadas na próxima alteração.",
+            "Não foi possível salvar no servidor. Suas alterações ficaram guardadas neste aparelho e serão enviadas quando a conexão voltar.",
           );
         },
       },
@@ -543,6 +549,10 @@ function EditorInner({
   );
 
   useEffect(() => {
+    if (openedInConflict) {
+      saveStatusRef.current?.("conflict");
+      return;
+    }
     if (!saver.change({ nodes, edges })) {
       // Back to what the server has (or already on its way): no unsaved draft to keep.
       if (!conflictRef.current) settleDraft(map.ownerId, map.id, saver.savedKey(), saver.version());
@@ -554,7 +564,16 @@ function EditorInner({
     );
     const timer = window.setTimeout(() => void saver.flush(), AUTOSAVE_DELAY);
     return () => window.clearTimeout(timer);
-  }, [nodes, edges, saver, map.ownerId, map.id]);
+  }, [nodes, edges, saver, openedInConflict, map.ownerId, map.id]);
+
+  useEffect(
+    () =>
+      watchForRetry(
+        () => saveFailureNotified.current,
+        () => void saver.flush(),
+      ),
+    [saver],
+  );
 
   // The viewport goes in its own small write: panning never rewrites the map or bumps its version.
   const persistedViewport = useRef<ViewportState>(map.viewport);
@@ -1917,8 +1936,9 @@ function EditorInner({
             edgeTypes={EDGE_TYPES}
             defaultViewport={map.viewport}
             // The saved viewport is usually framed on a desktop and can leave the map off screen on
-            // a phone; compact screens frame the whole map once nodes are measured.
-            fitView={isMobile || isTouch}
+            // a phone; compact screens frame the whole map once nodes are measured. So does a map
+            // nobody has looked at yet, which would open with its center idea in the corner.
+            fitView={isMobile || isTouch || isUnframed(map.viewport)}
             fitViewOptions={{ padding: 0.25, maxZoom: 1.1 }}
             proOptions={{ hideAttribution: true }}
             deleteKeyCode={null}

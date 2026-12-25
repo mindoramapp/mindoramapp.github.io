@@ -110,6 +110,10 @@ const FOLDERS_MIGRATION_PREFIX = "mm_folders_migrated_";
 const TABLE = "mind_maps";
 const FOLDERS_TABLE = "mind_folders";
 const DEFAULT_VIEWPORT: ViewportState = { x: 0, y: 0, zoom: 1 };
+
+/** The map still has the starting viewport: nobody has moved around in it yet. */
+export const isUnframed = ({ x, y, zoom }: ViewportState) =>
+  x === DEFAULT_VIEWPORT.x && y === DEFAULT_VIEWPORT.y && zoom === DEFAULT_VIEWPORT.zoom;
 let warnedAboutSchemaFallback = false;
 
 // Security: scope cache keys to the owner so data from user A
