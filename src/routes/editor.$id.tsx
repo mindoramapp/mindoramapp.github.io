@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { OnboardingTour } from "@/components/OnboardingTour";
 import { EditorMoreMenu } from "@/components/EditorMoreMenu";
+import { rememberView, viewToOpen, type MapView } from "@/features/editor/viewMemory";
 import { useThemePanel } from "@/features/editor/themeStore";
 import { useEntitlements } from "@/features/subscriptions";
 import { isOnboardingDone, resetOnboarding } from "@/lib/onboarding";
@@ -137,7 +138,7 @@ function EditorPage() {
   // Changes when the editor must start over from a map (after a conflict).
   const [editorKey, setEditorKey] = useState(0);
   const [loadingMap, setLoadingMap] = useState(true);
-  const [view, setView] = useState<"tree" | "graph">("graph");
+  const [view, setView] = useState<MapView>("graph");
   const orientation = "horizontal" as const;
   const [connectMode, setConnectMode] = useState(false);
   const [organizeSignal, setOrganizeSignal] = useState(0);
@@ -171,7 +172,7 @@ function EditorPage() {
     const run = async () => {
       if (!initialized) return;
       if (!userId || !userEmail) {
-        navigate({ to: "/login" });
+        navigate({ to: "/login", replace: true });
         return;
       }
 
@@ -185,6 +186,7 @@ function EditorPage() {
       try {
         const loadedMap = await getMap(id, { id: userId, email: userEmail });
         if (!loadedMap) {
+          toast.error("Este mapa não existe mais ou não está na sua conta.");
           navigate({ to: "/dashboard" });
           return;
         }
@@ -204,10 +206,14 @@ function EditorPage() {
           );
           setEditorKey((key) => key + 1);
           setMap(mapToOpen);
-          setView(loadedMap.mode === "study" ? "tree" : "graph");
+          const opening = viewToOpen(mapToOpen);
+          setView(opening);
+          rememberView(id, opening);
         }
       } catch (error) {
         console.error("Falha ao carregar mapa", error);
+        if (cancelled) return;
+        toast.error("Não foi possível abrir o mapa. Confira a internet e tente de novo.");
         navigate({ to: "/dashboard" });
       } finally {
         if (!cancelled) setLoadingMap(false);
@@ -398,7 +404,10 @@ function EditorPage() {
             ).map(([value, label, hint, icon]) => (
               <button
                 key={value}
-                onClick={() => setView(value)}
+                onClick={() => {
+                  setView(value);
+                  rememberView(id, value);
+                }}
                 aria-pressed={view === value}
                 className={`h-7 px-2.5 rounded-full text-sm flex items-center justify-center gap-1.5 transition pointer-coarse:min-h-10 pointer-coarse:min-w-10 ${view === value ? "bg-card shadow-sm" : "text-muted-foreground"}`}
                 title={hint}

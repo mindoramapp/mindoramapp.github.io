@@ -20,7 +20,7 @@ export function useRequireAppAccess(): User | null {
   const allowed = hasAppAccess(user);
   useEffect(() => {
     if (!initialized) return;
-    if (!user) navigate({ to: "/login" });
+    if (!user) navigate({ to: "/login", replace: true });
     else if (!allowed) navigate({ to: "/activate" });
   }, [initialized, user, allowed, navigate]);
 

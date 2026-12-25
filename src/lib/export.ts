@@ -305,9 +305,9 @@ export const parseMapObject = (parsed: unknown): ImportedMap => {
       isRecord(node.data) &&
       typeof node.data.label === "string",
   );
-  if (validNodes.length === 0) throw new Error("O arquivo não contém nós.");
+  if (validNodes.length === 0) throw new Error("O arquivo não contém balões.");
   if (validNodes.length > MAX_IMPORT_NODES) {
-    throw new Error(`O arquivo é muito grande para importar (mais de ${MAX_IMPORT_NODES} nós).`);
+    throw new Error(`O arquivo é muito grande para importar (mais de ${MAX_IMPORT_NODES} balões).`);
   }
 
   const nodeIds = new Set(validNodes.map((node) => node.id));

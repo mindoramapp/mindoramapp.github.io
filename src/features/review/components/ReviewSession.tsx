@@ -239,9 +239,10 @@ export function ReviewSession({ map, userId, initialStates }: Props) {
         )}
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">{current.prompt}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Quais são os {current.answers.length}{" "}
-          {current.answers.length === 1 ? "subtópico" : "subtópicos"}? Tente lembrar antes de
-          revelar.
+          {current.answers.length === 1
+            ? "Qual é a ideia ligada a este tópico?"
+            : `Quais são os ${current.answers.length} subtópicos?`}{" "}
+          Tente lembrar antes de revelar.
         </p>
 
         {revealed ? (

@@ -45,13 +45,13 @@ const TIP_DEFS: TipDef[] = [
   },
   {
     id: "organize",
-    message: "Use o botão Organizar para reorganizar todos os nós automaticamente!",
+    message: "Use o botão Organizar para reorganizar todos os balões automaticamente!",
     condition: ({ nodeCount }) => nodeCount >= 7,
     delayMs: 2000,
   },
   {
     id: "context-menu",
-    message: "Clique com o botão direito em qualquer nó para ver mais ações rápidas.",
+    message: "Clique com o botão direito em qualquer balão para ver mais ações rápidas.",
     condition: ({ nodeCount }) => nodeCount >= 3,
     delayMs: 5000,
   },

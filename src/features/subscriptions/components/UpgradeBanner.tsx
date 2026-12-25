@@ -23,7 +23,7 @@ export function UpgradeBanner() {
         <p className="text-sm font-semibold">
           {maps.reached
             ? "Você usou todos os mapas grátis. Assine para continuar criando."
-            : "Faça upgrade e estude sem limite de mapas"}
+            : "Tenha espaço para mais mapas"}
         </p>
         <div className="mt-1.5 flex items-center gap-2">
           <div

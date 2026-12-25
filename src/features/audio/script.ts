@@ -33,7 +33,8 @@ const DETAIL_LEVELS: Detail[] = [
   { ideas: 5, notes: false, subtopics: false },
 ];
 
-const isPlaceholder = (label: string) => !label || label === "Novo nó";
+/** What a new balloon says until someone writes in it ("Novo nó" in older maps). */
+const isPlaceholder = (label: string) => !label || label === "Nova ideia" || label === "Novo nó";
 
 function labelText(data: MindNodeData): string {
   const label = (data.label ?? "").trim();

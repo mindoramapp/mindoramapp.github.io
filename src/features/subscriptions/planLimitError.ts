@@ -10,8 +10,8 @@ const LIMIT_LABELS: Record<CountLimitKey, (limit: number | null) => string> = {
       : `Seu plano permite até ${limit} mapas ativos.`,
   max_nodes_per_map: (limit) =>
     limit === null
-      ? "Este mapa atingiu o limite de nós do seu plano."
-      : `Seu plano permite até ${limit} nós por mapa.`,
+      ? "Este mapa atingiu o limite de balões do seu plano."
+      : `Seu plano permite até ${limit} balões por mapa.`,
   max_folders: (limit) =>
     limit === null
       ? "Você atingiu o limite de pastas do seu plano."
@@ -20,7 +20,8 @@ const LIMIT_LABELS: Record<CountLimitKey, (limit: number | null) => string> = {
 
 const LIMIT_HINTS: Record<CountLimitKey, string> = {
   max_maps: "Seus mapas atuais continuam disponíveis. Faça upgrade para criar mais.",
-  max_nodes_per_map: "Nada foi apagado. Remova alguns nós ou faça upgrade para continuar salvando.",
+  max_nodes_per_map:
+    "Nada foi apagado. Remova alguns balões ou faça upgrade para continuar salvando.",
   max_folders: "Suas pastas atuais continuam disponíveis. Faça upgrade para criar mais.",
 };
 

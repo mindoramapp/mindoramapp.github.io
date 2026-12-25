@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import ReactFlow, {
   Background,
   ConnectionLineType,
+  ControlButton,
   Controls,
   MiniMap,
   ReactFlowProvider,
@@ -18,6 +19,7 @@ import ReactFlow, {
 } from "reactflow";
 import {
   CircleHelp,
+  Maximize,
   Map as MiniMapIcon,
   PanelBottomOpen,
   PanelRightOpen,
@@ -62,7 +64,9 @@ import {
   savePanelLayout,
 } from "@/features/editor/panelLayout";
 import { PropertiesPanel } from "./PropertiesPanel";
-import { requestNodeEdit } from "./nodeEditing";
+import { START_EDIT_EVENT, requestNodeEdit } from "./nodeEditing";
+import { cameraFor } from "@/features/editor/keepInView";
+import { keyIsForInterface } from "@/features/editor/mapKeys";
 import { useIsMobile, useIsTouch } from "@/hooks/use-mobile";
 import { useGraphHistory } from "@/hooks/useGraphHistory";
 import { useEdgeAutoPan } from "@/features/editor/useEdgeAutoPan";
@@ -254,13 +258,16 @@ function overlapsAnyNode(
   ignoreNodeIds: Set<string>,
 ) {
   const minHorizontalGap = 210;
-  const minVerticalGap = 110;
+  // From the bottom of the upper balloon to the top of the lower one.
+  const verticalGap = 24;
+  const lineHeight = 40;
 
   return nodes.some((node) => {
     if (ignoreNodeIds.has(node.id)) return false;
+    const upperHeight = node.position.y <= position.y ? (node.height ?? lineHeight) : lineHeight;
     return (
       Math.abs(node.position.x - position.x) < minHorizontalGap &&
-      Math.abs(node.position.y - position.y) < minVerticalGap
+      Math.abs(node.position.y - position.y) < upperHeight + verticalGap
     );
   });
 }
@@ -424,6 +431,8 @@ function EditorInner({
   );
   const {
     fitView,
+    zoomIn,
+    zoomOut,
     getViewport: getFlowViewport,
     setViewport: setFlowViewport,
     setCenter,
@@ -645,6 +654,25 @@ function EditorInner({
     map.id,
   );
 
+  // Removes a balloon with everything under it. When that is more than the balloon itself, says
+  // so and tells the way back.
+  const deleteBranch = useCallback(
+    (id: string) => {
+      if (isRootId(id)) return;
+      const idsToRemove = getDescendantIds(id, edgesRef.current);
+      setNodes((currentNodes) => currentNodes.filter((node) => !idsToRemove.has(node.id)));
+      setEdges((currentEdges) =>
+        currentEdges.filter(
+          (edge) => !idsToRemove.has(edge.source) && !idsToRemove.has(edge.target),
+        ),
+      );
+      setSelectedId(null);
+      if (idsToRemove.size > 1)
+        toast(`${idsToRemove.size} balões excluídos. Desfazer traz de volta.`);
+    },
+    [setNodes, setEdges],
+  );
+
   useEffect(() => {
     onHistoryChange?.({ canUndo, canRedo });
   }, [canUndo, canRedo, onHistoryChange]);
@@ -824,6 +852,46 @@ function EditorInner({
     // Only when a handle actually changed; otherwise this effect would re-trigger itself.
     if (laidOut.edges.some((edge, index) => edge !== edges[index])) setEdges(laidOut.edges);
   }, [mode, orientation, edges, nodeSizesKey, hiddenKey, saver, setNodes, setEdges]);
+
+  // The camera follows whatever is being written: a new balloon may be born past the edge of the
+  // screen, and on a phone the overview is too small to read.
+  useEffect(() => {
+    let timer = 0;
+    const follow = (event: Event) => {
+      const { id } = (event as CustomEvent<{ id: string }>).detail;
+      clearTimeout(timer);
+      // Once it is measured and the tree has settled.
+      timer = window.setTimeout(() => {
+        const node = nodesRef.current.find((item) => item.id === id);
+        const canvas = canvasRef.current;
+        if (!node || !canvas) return;
+        const box = { ...node.position, width: node.width ?? 160, height: node.height ?? 40 };
+        const screen = { width: canvas.clientWidth, height: canvas.clientHeight };
+        const camera = cameraFor(box, getFlowViewport(), screen, isMobile ? 0.9 : 0);
+        if (camera) setFlowViewport(camera, { duration: 250 });
+      }, 120);
+    };
+    window.addEventListener(START_EDIT_EVENT, follow);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(START_EDIT_EVENT, follow);
+    };
+  }, [getFlowViewport, setFlowViewport, isMobile]);
+
+  // Typing past the edge makes the browser scroll the canvas itself, which drags the zoom buttons
+  // off screen and never scrolls back. Only the camera moves the map.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const undoScroll = (event: Event) => {
+      const element = event.target as HTMLElement;
+      if (element !== canvas && !element.matches?.(".react-flow, .react-flow__renderer")) return;
+      element.scrollLeft = 0;
+      element.scrollTop = 0;
+    };
+    canvas.addEventListener("scroll", undoScroll, true);
+    return () => canvas.removeEventListener("scroll", undoScroll, true);
+  }, []);
 
   useEffect(() => {
     const centerHandler = () => fitView({ padding: 0.2, duration: 350 });
@@ -1267,7 +1335,7 @@ function EditorInner({
         type: "mind",
         position: resolvedPosition,
         data: {
-          label: "Novo nó",
+          label: "Nova ideia",
           kind: map.mode === "project" ? "checklist" : "text",
           ...nodeData,
         },
@@ -1459,14 +1527,7 @@ function EditorInner({
 
       if (action === "delete") {
         if (isRootId(id)) return;
-        const idsToRemove = getDescendantIds(id, edges);
-        setNodes((currentNodes) => currentNodes.filter((node) => !idsToRemove.has(node.id)));
-        setEdges((currentEdges) =>
-          currentEdges.filter(
-            (edge) => !idsToRemove.has(edge.source) && !idsToRemove.has(edge.target),
-          ),
-        );
-        setSelectedId(null);
+        deleteBranch(id);
         return;
       }
 
@@ -1474,6 +1535,11 @@ function EditorInner({
         void (async () => {
           const sourceNode = nodes.find((node) => node.id === id);
           if (!sourceNode) return;
+          // Without room for its balloon, the new map would be left loose in the library.
+          if (!fitsLimit(maxNodes, nodes.length, 1)) {
+            reportActionError(new PlanLimitError("max_nodes_per_map"), "");
+            return;
+          }
 
           const linkedMap = createBlankMap(
             { id: map.ownerId, email: map.ownerEmail },
@@ -1522,6 +1588,7 @@ function EditorInner({
       // The audio player's own buttons: Enter or Tab there must not create topics. Undo still works.
       const undoing = (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key);
       if (!undoing && (event.target as Element | null)?.closest?.("[data-own-keys]")) return;
+      if (!undoing && keyIsForInterface(event.target)) return;
 
       if (event.key === "Escape") {
         setConnectMode(false);
@@ -1566,14 +1633,7 @@ function EditorInner({
       } else if (event.key === "Delete" || event.key === "Backspace") {
         if (isRootId(selectedId)) return;
         event.preventDefault();
-        const idsToRemove = getDescendantIds(selectedId, edges);
-        setNodes((currentNodes) => currentNodes.filter((node) => !idsToRemove.has(node.id)));
-        setEdges((currentEdges) =>
-          currentEdges.filter(
-            (edge) => !idsToRemove.has(edge.source) && !idsToRemove.has(edge.target),
-          ),
-        );
-        setSelectedId(null);
+        deleteBranch(selectedId);
       }
     };
 
@@ -1702,10 +1762,22 @@ function EditorInner({
       setEdges((edgesNow) => [...edgesNow, ...newEdges]);
       setSelectedId(newNodes[0].id);
       toast.success(total === 1 ? "1 tópico colado." : `${total} tópicos colados. Ctrl+Z desfaz.`);
+      // Pasted branches may be born past the edges; show them once the tree settles.
+      window.setTimeout(() => fitView({ padding: 0.2, maxZoom: 1.1, duration: 350 }), 350);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [selectedId, orientation, mapLayout, map.mode, maxNodes, attachImage, setNodes, setEdges]);
+  }, [
+    selectedId,
+    orientation,
+    mapLayout,
+    map.mode,
+    maxNodes,
+    attachImage,
+    setNodes,
+    setEdges,
+    fitView,
+  ]);
 
   const patchNode = useCallback(
     (id: string, patch: Partial<MindNodeData>) => {
@@ -1718,21 +1790,6 @@ function EditorInner({
     [setNodes],
   );
 
-  const deleteNode = useCallback(
-    (id: string) => {
-      if (isRootId(id)) return;
-      const idsToRemove = getDescendantIds(id, edges);
-      setNodes((currentNodes) => currentNodes.filter((node) => !idsToRemove.has(node.id)));
-      setEdges((currentEdges) =>
-        currentEdges.filter(
-          (edge) => !idsToRemove.has(edge.source) && !idsToRemove.has(edge.target),
-        ),
-      );
-      setSelectedId(null);
-    },
-    [edges, setNodes, setEdges],
-  );
-
   const keywordConnect = useCallback(
     (id: string, scope: "one" | "all") => {
       const source = nodes.find((node) => node.id === id);
@@ -1740,7 +1797,7 @@ function EditorInner({
 
       const tokens = new Set(tokenize(plainText(source.data.label)));
       if (tokens.size === 0) {
-        toast.warning("O nó precisa ter palavras significativas para sugerir conexões.");
+        toast.warning("O balão precisa ter palavras significativas para sugerir conexões.");
         return;
       }
 
@@ -1755,7 +1812,7 @@ function EditorInner({
         .sort((left, right) => right.score - left.score);
 
       if (scored.length === 0) {
-        toast.info("Nenhum nó com palavra-chave em comum foi encontrado.");
+        toast.info("Nenhum balão com palavra-chave em comum foi encontrado.");
         return;
       }
 
@@ -1977,7 +2034,10 @@ function EditorInner({
             // a phone; compact screens frame the whole map once nodes are measured. So does a map
             // nobody has looked at yet, which would open with its center idea in the corner.
             fitView={isMobile || isTouch || isUnframed(map.viewport)}
-            fitViewOptions={{ padding: 0.25, maxZoom: 1.1 }}
+            // On a phone, a wide map opens readable from its middle rather than whole and tiny.
+            fitViewOptions={{ padding: isMobile ? 0.1 : 0.25, minZoom: 0.45, maxZoom: 1.1 }}
+            // "Centralizar" on a phone needs to go below ReactFlow's 0.5 to show a whole map.
+            minZoom={0.2}
             proOptions={{ hideAttribution: true }}
             deleteKeyCode={null}
             // Large maps only render what is on screen; small ones skip the bookkeeping.
@@ -1999,7 +2059,21 @@ function EditorInner({
               position="bottom-left"
               className={isMobile ? "!hidden" : "!shadow-none !mb-20 !ml-3"}
               showInteractive={false}
-            />
+              showZoom={false}
+              showFitView={false}
+            >
+              {(
+                [
+                  ["Aproximar", Plus, () => zoomIn({ duration: 200 })],
+                  ["Afastar", Minus, () => zoomOut({ duration: 200 })],
+                  ["Ver o mapa todo", Maximize, () => fitView({ padding: 0.2, duration: 350 })],
+                ] as const
+              ).map(([label, Icon, action]) => (
+                <ControlButton key={label} onClick={action} title={label} aria-label={label}>
+                  <Icon className="!fill-none" />
+                </ControlButton>
+              ))}
+            </Controls>
             {showMiniMap && !miniMapMinimized && (
               <MiniMap
                 position="bottom-right"
@@ -2055,13 +2129,15 @@ function EditorInner({
 
       {connectMode && (
         <div className="pointer-events-none absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-[var(--shadow-soft)]">
-          {pendingSource ? "Clique no nó de destino..." : "Modo conexão: selecione o nó de origem"}
+          {pendingSource
+            ? "Clique no balão de destino..."
+            : "Modo conexão: selecione o balão de origem"}
         </div>
       )}
 
       {proximityHintEdge && (
         <div className="pointer-events-none absolute bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full border border-primary/50 bg-card px-3 py-1 text-xs text-primary animate-pulse">
-          Sugestão: conectar nós próximos
+          Sugestão: conectar balões próximos
         </div>
       )}
 
@@ -2084,7 +2160,7 @@ function EditorInner({
             node={selectedNode ?? null}
             focusNoteSignal={focusNoteSignal}
             onPatch={patchNode}
-            onDelete={deleteNode}
+            onDelete={deleteBranch}
             onKeywordConnect={keywordConnect}
             onPickImage={pickImageFor}
           />
@@ -2201,10 +2277,12 @@ function EditorInner({
               <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
                 Clique direito
               </kbd>{" "}
-              abre menu de ações no nó
+              abre menu de ações no balão
             </p>
             {isMobile && (
-              <p>Toque no nó para selecionar e use as abas inferiores para expandir os painéis.</p>
+              <p>
+                Toque no balão para selecionar e use as abas inferiores para expandir os painéis.
+              </p>
             )}
             {onShowTour && (
               <div className="border-t border-border pt-3">

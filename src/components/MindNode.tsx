@@ -131,7 +131,7 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
 
   useEffect(() => {
     if (!editing) return;
-    // Select the text so typing replaces it (a new node starts as "Novo nó").
+    // Select the text so typing replaces it (a new node starts as "Nova ideia").
     return focusWhenReady(() => inputRef.current);
   }, [editing]);
 
@@ -154,7 +154,7 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
 
   const commit = () => {
     setEditing(false);
-    dispatch({ label: value.trim() || "Sem titulo" });
+    dispatch({ label: value.trim() || "Sem título" });
   };
 
   // Bold / italic / strikethrough on the selection, or on the whole text with nothing selected.
@@ -165,7 +165,7 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
     const next = toggleMark(value, field.selectionStart, field.selectionEnd, style);
     setValue(next.value);
     requestAnimationFrame(() => {
-      field.focus();
+      field.focus({ preventScroll: true });
       field.setSelectionRange(next.start, next.end);
     });
   };
@@ -298,14 +298,14 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
                 <kbd className="mr-1 rounded-md border border-border bg-card px-1.5 py-0.5 font-sans font-semibold text-foreground">
                   Tab
                 </kbd>
-                cria um tópico filho
+                cria um balão filho
               </span>
               {!data.isRoot && (
                 <span>
                   <kbd className="mr-1 rounded-md border border-border bg-card px-1.5 py-0.5 font-sans font-semibold text-foreground">
                     Enter
                   </kbd>
-                  cria um tópico irmão
+                  cria um balão irmão
                 </span>
               )}
             </div>
@@ -373,7 +373,7 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
                   dispatch({ checked: !data.checked });
                 }}
                 className="shrink-0"
-                aria-label="toggle"
+                aria-label="Marcar como feito"
               >
                 {data.checked ? (
                   <CheckSquare size={14} className="text-primary" />
@@ -545,7 +545,7 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
               className="text-destructive focus:text-destructive"
               onClick={() => requestAction("delete")}
             >
-              Excluir nó <ContextMenuShortcut>Del</ContextMenuShortcut>
+              Excluir balão <ContextMenuShortcut>Del</ContextMenuShortcut>
             </ContextMenuItem>
           </>
         )}

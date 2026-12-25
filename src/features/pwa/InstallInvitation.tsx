@@ -12,8 +12,9 @@ import {
 } from "./installPrompt";
 
 const SHOW_AFTER_MS = 3000;
-// Not on login/register: those screens have one job, and a popup there gets in the way.
-const ENTRY_SCREENS = ["/", "/dashboard"];
+// Only for who already came in: on the landing page it covered the main button, and
+// login/register have one job.
+const ENTRY_SCREENS = ["/dashboard"];
 
 const BENEFITS = [
   { icon: <Zap size={15} />, text: "Abre direto da tela inicial, em um toque" },

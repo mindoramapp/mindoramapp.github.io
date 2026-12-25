@@ -75,6 +75,7 @@ export function OnboardingTour({ userId, onDone }: Props) {
   const [mounted, setMounted] = useState(false);
   const [spotlightRect, setSpotlightRect] = useState<DOMRect | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => setMounted(true), 40);
@@ -92,6 +93,11 @@ export function OnboardingTour({ userId, onDone }: Props) {
     if (el) setSpotlightRect(el.getBoundingClientRect());
     else setSpotlightRect(null);
   }, [step, current.highlight]);
+
+  // Enter moves on from the start, and a screen reader announces each step.
+  useEffect(() => {
+    nextRef.current?.focus({ preventScroll: true });
+  }, [step]);
 
   const finish = () => {
     markOnboardingDone(userId);
@@ -141,7 +147,24 @@ export function OnboardingTour({ userId, onDone }: Props) {
       )}
 
       {/* Tour card */}
-      <div ref={cardRef} className={cardClass}>
+      <div
+        ref={cardRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tour-title"
+        aria-describedby="tour-body"
+        className={cardClass}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") finish();
+          if (event.key !== "Tab") return;
+          // The focus goes around the card: the page behind it is covered.
+          const buttons = [...(cardRef.current?.querySelectorAll("button") ?? [])];
+          const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+          const step = event.shiftKey ? -1 : 1;
+          event.preventDefault();
+          buttons[(at + step + buttons.length) % buttons.length]?.focus();
+        }}
+      >
         {/* Progress dots */}
         <div className="mb-5 flex items-center justify-between">
           <div className="flex gap-1.5">
@@ -175,8 +198,12 @@ export function OnboardingTour({ userId, onDone }: Props) {
         </div>
 
         {/* Content */}
-        <h3 className="mb-1.5 text-base font-semibold tracking-tight">{current.title}</h3>
-        <p className="text-sm leading-relaxed text-muted-foreground">{current.body}</p>
+        <h3 id="tour-title" className="mb-1.5 text-base font-semibold tracking-tight">
+          {current.title}
+        </h3>
+        <p id="tour-body" className="text-sm leading-relaxed text-muted-foreground">
+          {current.body}
+        </p>
         {current.extra}
 
         {/* Actions */}
@@ -189,6 +216,7 @@ export function OnboardingTour({ userId, onDone }: Props) {
             Pular
           </button>
           <button
+            ref={nextRef}
             type="button"
             onClick={next}
             className="inline-flex items-center gap-2 rounded-xl bg-[image:var(--gradient-hero)] px-5 py-2 text-sm font-medium text-primary-foreground shadow transition-opacity hover:opacity-90"

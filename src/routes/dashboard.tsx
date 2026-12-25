@@ -112,6 +112,8 @@ function DashboardPage() {
   const [organizationOpen, setOrganizationOpen] = useState(false);
   const refreshEntitlements = useEntitlements((state) => state.refresh);
   const [loadingMaps, setLoadingMaps] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [tab, setTab] = useState<LibraryTab>("recent");
   const [view, setView] = useState<LibraryView>(readView);
@@ -141,7 +143,7 @@ function DashboardPage() {
   useEffect(() => {
     if (!initialized) return;
     if (!user) {
-      navigate({ to: "/login" });
+      navigate({ to: "/login", replace: true });
       return;
     }
 
@@ -164,6 +166,7 @@ function DashboardPage() {
       }
 
       setLoadingMaps(true);
+      setLoadFailed(false);
 
       try {
         const [loadedMaps, loadedFolders] = await Promise.all([
@@ -184,7 +187,7 @@ function DashboardPage() {
         if (!cancelled) {
           setMaps([]);
           setFolders([]);
-          toast.error("Não foi possível carregar os mapas.");
+          setLoadFailed(true);
         }
       } finally {
         if (!cancelled) setLoadingMaps(false);
@@ -196,7 +199,7 @@ function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [userId, userEmail, hasAccess, refreshEntitlements]);
+  }, [userId, userEmail, hasAccess, refreshEntitlements, loadAttempt]);
 
   const folderChildren = useMemo(() => {
     const map = new Map<string | null, MindFolder[]>();
@@ -628,7 +631,22 @@ function DashboardPage() {
   const mapsContent =
     filteredMaps.length === 0 ? (
       <div className="flex flex-col items-center rounded-2xl border border-border bg-card px-4 py-16 text-center">
-        {search.trim() ? (
+        {loadFailed ? (
+          <>
+            <Network className="mb-3 text-muted-foreground" />
+            <p className="font-medium">Não foi possível carregar seus mapas</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Eles continuam guardados. Confira a internet e tente de novo.
+            </p>
+            <button
+              type="button"
+              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+              className="mt-4 inline-flex min-h-10 items-center rounded-xl border border-border px-4 text-sm font-medium hover:bg-muted"
+            >
+              Tentar de novo
+            </button>
+          </>
+        ) : search.trim() ? (
           <>
             <Search className="mb-3 text-muted-foreground" />
             <p className="font-medium text-muted-foreground">Nenhum mapa com “{search.trim()}”</p>
@@ -1175,7 +1193,7 @@ function DashboardPage() {
             <DialogTitle>Excluir pasta</DialogTitle>
             <DialogDescription>
               {confirmDeleteFolder
-                ? `A pasta “${confirmDeleteFolder.name}” será excluída. Os mapas dela não são apagados: voltam para Meus mapas.`
+                ? `A pasta “${confirmDeleteFolder.name}” será excluída. As subpastas também são excluídas. Os mapas não são apagados: voltam para Meus mapas.`
                 : ""}
             </DialogDescription>
           </DialogHeader>

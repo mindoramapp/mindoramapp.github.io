@@ -31,7 +31,7 @@ function ActivatePage() {
   useEffect(() => {
     if (!initialized) return;
     if (!user) {
-      navigate({ to: "/login" });
+      navigate({ to: "/login", replace: true });
       return;
     }
 

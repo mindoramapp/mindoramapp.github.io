@@ -62,7 +62,7 @@ export function PropertiesPanel({
     return (
       <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-muted-foreground">
         <MousePointerClick size={22} className="text-primary" />
-        <p className="font-medium text-foreground">Selecione um nó para editar</p>
+        <p className="font-medium text-foreground">Selecione um balão para editar</p>
         <p className="text-xs">
           Clique em um balão do mapa para editar suas propriedades e anotações.
         </p>
@@ -270,7 +270,7 @@ export function PropertiesPanel({
           onClick={() => onDelete(id)}
           className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-destructive/40 px-3 py-2 text-xs text-destructive hover:bg-destructive/10"
         >
-          <Trash2 size={12} /> Excluir nó
+          <Trash2 size={12} /> Excluir balão
         </button>
       )}
     </div>
