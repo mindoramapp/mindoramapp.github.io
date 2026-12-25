@@ -5,6 +5,8 @@ import { Header } from "@/components/Header";
 import { UpgradePill } from "@/features/subscriptions";
 import { MindMapEditor, type SaveStatus } from "@/components/MindMapEditor";
 import { getMap, updateMapFields, type MindMap } from "@/store/maps";
+import { loadMapFont } from "@/features/editor/mapFontFiles";
+import { mapFontOf } from "@/features/editor/themes";
 import { withNewerDraft } from "@/features/editor/draftBackup";
 import type { MapContent } from "@/features/editor/mapSaver";
 import type { ConflictResolution } from "@/features/editor/components/SaveConflictDialog";
@@ -183,6 +185,7 @@ function EditorPage() {
           navigate({ to: "/dashboard" });
           return;
         }
+        await loadMapFont(mapFontOf(loadedMap.nodes));
 
         if (!cancelled) {
           const { map: mapToOpen, restored, conflict } = withNewerDraft(loadedMap);

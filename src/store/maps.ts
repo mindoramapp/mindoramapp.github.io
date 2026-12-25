@@ -2,7 +2,13 @@
 import { applyMapLayout, layoutTree, orientationOf, type MapLayout } from "@/lib/layout";
 import { parseOutline, type OutlineItem } from "@/features/editor/branches";
 import type { Edge, Node } from "reactflow";
-import type { EdgeShape, NodeAppearance, NodeBox, ThemePresetId } from "@/features/editor/themes";
+import type {
+  EdgeShape,
+  MapFont,
+  NodeAppearance,
+  NodeBox,
+  ThemePresetId,
+} from "@/features/editor/themes";
 import { supabase } from "@/lib/supabase";
 
 export type MapMode = "study" | "brainstorm" | "project";
@@ -36,6 +42,8 @@ export interface MindNodeData {
   edgeShape?: EdgeShape;
   /** Default node style of the map (root only); boxed when unset. */
   nodeStyle?: NodeBox;
+  /** Letters of the map (root only); handwritten (DEFAULT_MAP_FONT) when unset. */
+  mapFont?: MapFont;
   /** Map format (root only): branches to the right when unset, on both sides, or downwards. */
   layout?: MapLayout;
 }

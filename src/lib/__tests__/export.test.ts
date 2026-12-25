@@ -131,7 +131,7 @@ describe("temas no backup JSON", () => {
   it("preserva tema do mapa e aparências válidas, descartando o resto", () => {
     const map = createBlankMap(owner, "Tema");
     const nodes = [
-      node("root", 0, { label: "Tema", isRoot: true, mapTheme: "neon" }),
+      node("root", 0, { label: "Tema", isRoot: true, mapTheme: "neon", mapFont: "typed" }),
       node("a", 50, { appearance: { bg: "#fbcfe8", border: "rounded" } }),
     ];
     const edges: Edge[] = [
@@ -142,6 +142,7 @@ describe("temas no backup JSON", () => {
     ];
     const imported = parseImportedMap(toJson(map, nodes, edges));
     expect(imported.nodes[0].data.mapTheme).toBe("neon");
+    expect(imported.nodes[0].data.mapFont).toBe("typed");
     expect(imported.nodes[1].data.appearance).toEqual({ bg: "#fbcfe8", border: "rounded" });
     expect(imported.edges[0].data).toMatchObject({
       appearance: { color: "#ef4444", line: "wavy" },
@@ -154,6 +155,7 @@ describe("temas no backup JSON", () => {
           node("root", 0, {
             isRoot: true,
             mapTheme: "hack" as never,
+            mapFont: "url(//mal.example)" as never,
             appearance: { bg: "expression(alert(1))" } as never,
           }),
         ],
@@ -161,6 +163,7 @@ describe("temas no backup JSON", () => {
       ),
     );
     expect(evil.nodes[0].data.mapTheme).toBeUndefined();
+    expect(evil.nodes[0].data.mapFont).toBeUndefined();
     expect(evil.nodes[0].data.appearance).toBeUndefined();
   });
 });

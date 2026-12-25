@@ -1451,6 +1451,48 @@ select optgroup {
   }
 }
 
+/* Letters of the map (see MAP_FONTS). Handwritten fonts look smaller than the app's at the same
+   size, so each one is scaled up; the tighter leading keeps balloons about as tall as before. */
+.mm-font-patrick-hand {
+  --mm-font: "Patrick Hand";
+  --mm-font-scale: 1.18;
+  --mm-font-leading: 1.2;
+  /* It has no bold of its own; a title is told apart by its size. */
+  --mm-title-weight: 400;
+}
+.mm-font-kalam {
+  --mm-font: "Kalam";
+  --mm-font-scale: 1;
+  --mm-font-leading: 1.35;
+}
+.mm-font-caveat {
+  --mm-font: "Caveat";
+  --mm-font-scale: 1.38;
+  --mm-font-leading: 1.05;
+}
+/* Set in full so that its sample in the panel doesn't take the letters of the map around it. */
+.mm-font-typed {
+  --mm-font: var(--font-display);
+  --mm-font-scale: 1;
+  --mm-font-leading: 1.35;
+  --mm-title-weight: 700;
+}
+.mm-font-sample {
+  font-family: var(--mm-font), var(--font-display);
+  font-size: calc(0.875rem * var(--mm-font-scale));
+  line-height: var(--mm-font-leading);
+}
+:is(.mm-font-patrick-hand, .mm-font-kalam, .mm-font-caveat)
+  .react-flow__node
+  :is(span.text-sm, a.text-sm, .mm-node-field) {
+  font-family: var(--mm-font), var(--font-display);
+  font-size: calc(0.875rem * var(--mm-font-scale));
+  line-height: var(--mm-font-leading);
+}
+.mm-font-patrick-hand .react-flow__node :is(span.text-sm, a.text-sm, .mm-node-field) {
+  font-weight: 400;
+}
+
 /* Text-only nodes ("Só texto"): no box, just the words on the canvas. A soft tint on hover and
    the selection ring still show that it is a node you can click, drag and edit. */
 .react-flow__node.mm-plain > div {
@@ -1466,21 +1508,21 @@ select optgroup {
 /* Without a box the central idea still has to stand out. */
 .react-flow__node.mm-plain.mm-root span.text-sm,
 .react-flow__node.mm-plain.mm-root .mm-node-field {
-  font-size: 1.0625rem;
-  font-weight: 700;
+  font-size: calc(1.0625rem * var(--mm-font-scale, 1));
+  font-weight: var(--mm-title-weight, 700);
 }
 
 /* Soft theme ("Suave"): words a little larger, the central idea clearly the title, and the
    lines meeting the words without a box around them. */
 .mm-soft .react-flow__node.mm-plain span.text-sm,
 .mm-soft .react-flow__node.mm-plain .mm-node-field {
-  font-size: 0.975rem;
-  line-height: 1.35;
+  font-size: calc(0.975rem * var(--mm-font-scale, 1));
+  line-height: var(--mm-font-leading, 1.35);
 }
 .mm-soft .react-flow__node.mm-plain.mm-root span.text-sm,
 .mm-soft .react-flow__node.mm-plain.mm-root .mm-node-field {
-  font-size: 1.375rem;
-  font-weight: 700;
+  font-size: calc(1.375rem * var(--mm-font-scale, 1));
+  font-weight: var(--mm-title-weight, 700);
   letter-spacing: -0.01em;
 }
 

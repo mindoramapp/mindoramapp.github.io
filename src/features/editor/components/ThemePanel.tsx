@@ -55,6 +55,7 @@ const LAYOUTS: { id: MapLayout; label: string; hint: string; preview: React.Reac
 ];
 import {
   EDGE_WIDTHS,
+  MAP_FONTS,
   PRESETS,
   SWATCHES,
   type EdgeAppearance,
@@ -63,6 +64,7 @@ import {
   type NodeAppearance,
   type NodeBorder,
   type EdgeShape,
+  type MapFont,
   type NodeBox,
   type ThemePresetId,
 } from "../themes";
@@ -76,6 +78,8 @@ interface Props {
   onLayout: (layout: MapLayout) => void;
   nodeStyle: NodeBox;
   onNodeStyle: (style: NodeBox) => void;
+  mapFont: MapFont;
+  onMapFont: (font: MapFont) => void;
   node: { id: string; data: MindNodeData } | null;
   onNodeAppearance: (id: string, patch: NodeAppearance | null) => void;
   edge: Edge | null;
@@ -277,6 +281,8 @@ export function ThemePanel({
   onLayout,
   nodeStyle,
   onNodeStyle,
+  mapFont,
+  onMapFont,
   node,
   onNodeAppearance,
   edge,
@@ -423,6 +429,23 @@ export function ThemePanel({
               </button>
             );
           })}
+          <div className="col-span-2 mt-2">
+            <p className="mb-1.5 text-xs font-medium">Letra</p>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Letra do mapa">
+              {MAP_FONTS.map((font) => (
+                <button
+                  key={font.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={mapFont === font.id}
+                  onClick={() => onMapFont(font.id)}
+                  className={`mm-font-${font.id} flex min-h-11 items-center justify-center rounded-xl border px-2.5 ${mapFont === font.id ? "border-primary bg-primary/5 ring-2 ring-primary/40" : "border-border hover:bg-muted"}`}
+                >
+                  <span className="mm-font-sample">{font.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="col-span-2 mt-2">
             <p className="mb-1.5 text-xs font-medium">Formato das linhas</p>
             <div

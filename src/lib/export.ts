@@ -7,6 +7,7 @@ import { isMapLayout } from "@/lib/layout";
 import { parseRich, plainText } from "@/features/editor/richText";
 import {
   isEdgeShape,
+  isMapFont,
   isNodeBox,
   isPresetId,
   sanitizeEdgeAppearance,
@@ -248,6 +249,7 @@ const importNodeData = (data: Record<string, unknown>): MindNodeData => {
   if (clean.isRoot && isPresetId(data.mapTheme)) clean.mapTheme = data.mapTheme;
   if (clean.isRoot && isEdgeShape(data.edgeShape)) clean.edgeShape = data.edgeShape;
   if (clean.isRoot && isNodeBox(data.nodeStyle)) clean.nodeStyle = data.nodeStyle;
+  if (clean.isRoot && isMapFont(data.mapFont)) clean.mapFont = data.mapFont;
   if (clean.isRoot && isMapLayout(data.layout)) clean.layout = data.layout;
   if (data.collapsed === true) clean.collapsed = true;
   if (isNodeIcon(data.icon)) clean.icon = data.icon;

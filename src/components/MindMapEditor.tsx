@@ -75,6 +75,7 @@ import {
   branchIndexes,
   edgeStyle,
   canvasColor,
+  mapFontOf,
   nodeVariables,
   presetById,
   sanitizeEdgeAppearance,
@@ -82,6 +83,7 @@ import {
   type EdgeAppearance,
   type NodeAppearance,
   type EdgeShape,
+  type MapFont,
   type NodeBox,
   type ThemePresetId,
 } from "@/features/editor/themes";
@@ -902,6 +904,7 @@ function EditorInner({
   // A theme can suggest its own node style ("Suave": text only) until the map picks one.
   const nodeStyle: NodeBox = rootNode?.data.nodeStyle ?? preset.defaultBox ?? "box";
   const edgeShape: EdgeShape = rootNode?.data.edgeShape ?? preset.defaultEdgeShape ?? "bracket";
+  const mapFont = mapFontOf(nodes);
   const canvas = canvasColor(preset, appTheme === "dark");
   // Focus dimming for nodes and lines outside the selection. White on white needs a milder fade
   // than dark on dark, or the rest of the map disappears on the light theme.
@@ -1012,6 +1015,16 @@ function EditorInner({
           if (node.data.isRoot) return { ...node, data: { ...node.data, nodeStyle: style } };
           return node;
         }),
+      ),
+    [setNodes],
+  );
+
+  const setMapFont = useCallback(
+    (font: MapFont) =>
+      setNodes((current) =>
+        current.map((node) =>
+          node.data.isRoot ? { ...node, data: { ...node.data, mapFont: font } } : node,
+        ),
       ),
     [setNodes],
   );
@@ -1906,7 +1919,7 @@ function EditorInner({
         setSelectedId(id);
         void attachImage(id, file);
       }}
-      className={`relative h-full w-full ${presetId === "suave" ? "mm-soft" : ""} ${connectMode ? "cursor-crosshair" : ""} ${connecting ? "mm-connecting" : ""}`}
+      className={`relative h-full w-full mm-font-${mapFont} ${presetId === "suave" ? "mm-soft" : ""} ${connectMode ? "cursor-crosshair" : ""} ${connecting ? "mm-connecting" : ""}`}
       style={
         preset.canvas || (preset.canvasLight && appTheme !== "dark")
           ? ({ background: canvas, "--mm-canvas": canvas } as React.CSSProperties)
@@ -2251,6 +2264,8 @@ function EditorInner({
           onLayout={setMapLayout}
           nodeStyle={nodeStyle}
           onNodeStyle={setNodeStyle}
+          mapFont={mapFont}
+          onMapFont={setMapFont}
           node={selectedNode ?? null}
           onNodeAppearance={patchNodeAppearance}
           edge={selectedEdge}

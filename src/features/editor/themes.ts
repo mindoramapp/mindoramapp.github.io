@@ -15,6 +15,23 @@ export type EdgeShape = "bracket" | "curve";
 export const isEdgeShape = (value: unknown): value is EdgeShape =>
   value === "bracket" || value === "curve";
 
+export type MapFont = "patrick-hand" | "kalam" | "caveat" | "typed";
+/** Letters of the topics; `family` is unset for the app's own (typed) font. */
+export const MAP_FONTS: { id: MapFont; name: string; family?: string }[] = [
+  { id: "patrick-hand", name: "Manuscrita", family: "Patrick Hand" },
+  { id: "kalam", name: "Caderno", family: "Kalam" },
+  { id: "caveat", name: "Cursiva", family: "Caveat" },
+  { id: "typed", name: "Digitada" },
+];
+/** Used by every map whose owner hasn't picked a font, old ones included. */
+export const DEFAULT_MAP_FONT: MapFont = "patrick-hand";
+export const isMapFont = (value: unknown): value is MapFont =>
+  MAP_FONTS.some((font) => font.id === value);
+export const mapFontOf = (nodes: { data: { isRoot?: boolean; mapFont?: unknown } }[]): MapFont => {
+  const chosen = nodes.find((node) => node.data.isRoot)?.data.mapFont;
+  return isMapFont(chosen) ? chosen : DEFAULT_MAP_FONT;
+};
+
 export interface NodeAppearance {
   bg?: string;
   text?: string;
