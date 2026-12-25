@@ -1,6 +1,6 @@
 // The landing as one scene: a night of study, from dusk to dawn. The student's glasses open it; a
-// line of light leaves their cloud and runs down the page like a mind map (LinhaDeLuz); the same
-// hills hold the app at night and the invitation at dawn. Styles: "Landing scene" in styles.css.
+// line of light leaves the constellation and runs down the page like a mind map (LinhaDeLuz); the
+// same hills hold the app at night and the invitation at dawn. Styles: "Landing scene" in styles.css.
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import "@fontsource/fraunces/latin-400.css";
@@ -448,7 +448,6 @@ export function LandingPage() {
               decoding="async"
             />
             <div className="cena-app">
-              <span className="cena-alvo" data-ramo-de="estrela" aria-hidden="true" />
               <div className="cena-app__brilho" aria-hidden="true" />
               <div className="cena-tela">
                 <img
@@ -488,7 +487,6 @@ export function LandingPage() {
                 aria-hidden="true"
                 style={{ "--x": x / 1493, "--y": y / 640, "--i": i } as React.CSSProperties}
                 {...(i === 9 ? { "data-trilha": 1 } : {})}
-                {...(i === 0 ? { "data-ancora": "estrela" } : {})}
               />
             ))}
           </div>

@@ -826,13 +826,6 @@ select optgroup {
   width: 40%;
   transform: translateY(calc((1 - var(--p, 0)) * 55%));
 }
-.cena-alvo {
-  position: absolute;
-  top: -14px;
-  left: 62%;
-  width: 1px;
-  height: 1px;
-}
 .cena-app__brilho {
   position: absolute;
   inset: -30% -25% -10%;

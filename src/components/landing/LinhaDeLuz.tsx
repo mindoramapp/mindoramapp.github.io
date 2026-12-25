@@ -1,8 +1,8 @@
-// The page is a mind map: a line of light is born at the cloud of the student's glasses and runs
-// down the whole page. It passes through every [data-trilha="n"] anchor (in order), branches to
-// every [data-ramo-de="name"] (from the anchor [data-ancora="name"]) and lights a node at each
-// anchor when it comes into view. On phones it is a simple line along the left edge, which also
-// marks where the reader is in the story.
+// The page is a mind map: a line of light is born at a star of the constellation (the first anchor)
+// and runs down the rest of the page. It passes through every [data-trilha="n"] anchor (in order),
+// branches to every [data-ramo-de="name"] (from the anchor [data-ancora="name"]) and lights a node
+// at each anchor when it comes into view. On phones it is a simple line along the left edge, which
+// also marks where the reader is in the story.
 import { useEffect, useRef } from "react";
 import { restingBox } from "./useCena";
 
@@ -11,12 +11,15 @@ const SIDE_X = 18;
 
 type Point = [number, number];
 
-/** Smooth curve through the points (Catmull-Rom turned into cubic Béziers). */
-function through(points: Point[]) {
+/**
+ * Smooth curve through the points (Catmull-Rom turned into cubic Béziers). `lead` is where the
+ * curve seems to come from: it isn't drawn, it only bends the start.
+ */
+function through(points: Point[], lead = points[0]) {
   if (points.length < 2) return "";
   let d = `M ${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
   for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i - 1] ?? points[i];
+    const p0 = points[i - 1] ?? lead;
     const p1 = points[i];
     const p2 = points[i + 1];
     const p3 = points[i + 2] ?? p2;
@@ -40,7 +43,7 @@ export function LinhaDeLuz({ still }: { still: boolean }) {
     const page = svg?.closest("[data-cena]");
     if (!svg || !page) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const lit = new Set<number>([0]);
+    const lit = new Set<number>();
     let travellers: HTMLElement[] = [];
 
     const draw = () => {
@@ -51,23 +54,18 @@ export function LinhaDeLuz({ still }: { still: boolean }) {
       svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
       svg.style.height = `${height}px`;
 
-      const start = page.querySelector<HTMLElement>("[data-cena-retrato]");
       const anchors = [...page.querySelectorAll<HTMLElement>("[data-trilha]")].sort(
         (a, b) => Number(a.dataset.trilha) - Number(b.dataset.trilha),
       );
-      if (!start) return;
-      const r = restingBox(start);
-      // Where the cloud leaves the glasses (pixel 60 × 444 of the 768 × 1024 photo).
-      const origin: Point = [r.left + r.width * (60 / 768), r.top + r.height * (444 / 1024)];
+      if (!anchors.length) return;
       const nodes = anchors.map(centerOf);
-      let main: Point[];
-      if (narrow) {
-        main = [origin, [SIDE_X + 16, origin[1] + 40], [SIDE_X, origin[1] + 140]];
-        nodes.forEach(([, y]) => main.push([SIDE_X, y]));
-      } else {
-        main = [origin, ...nodes];
-      }
-      const d = through(main);
+      const main = narrow ? nodes.map(([, y]): Point => [SIDE_X, y]) : nodes;
+      // Leaves the star falling almost straight down, instead of heading at once to the next node.
+      const [first, second = first] = main;
+      const lead: Point = narrow
+        ? first
+        : [second[0] - width * 0.1, first[1] - (second[1] - first[1])];
+      const d = through(main, lead);
       const branches = narrow
         ? []
         : [...page.querySelectorAll<HTMLElement>("[data-ramo-de]")].flatMap((target) => {
