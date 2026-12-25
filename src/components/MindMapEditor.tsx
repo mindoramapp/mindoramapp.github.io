@@ -38,7 +38,13 @@ import {
 import { MindNode } from "./MindNode";
 import { FloatingPanel, PanelDockItem, type PanelPosition } from "./FloatingPanel";
 import { useEditorPanels } from "@/features/editor/panelsStore";
-import { discardDraft, settleDraft, versionOf, writeDraft } from "@/features/editor/draftBackup";
+import {
+  discardDraft,
+  settleDraft,
+  settleUnchanged,
+  versionOf,
+  writeDraft,
+} from "@/features/editor/draftBackup";
 import { watchForRetry } from "@/features/editor/saveRetry";
 import {
   createMapSaver,
@@ -553,15 +559,19 @@ function EditorInner({
       saveStatusRef.current?.("conflict");
       return;
     }
+    const current = {
+      ...mapRef.current,
+      nodes,
+      edges,
+      viewport: viewportRef.current,
+      updatedAt: Date.now(),
+    };
     if (!saver.change({ nodes, edges })) {
       // Back to what the server has (or already on its way): no unsaved draft to keep.
-      if (!conflictRef.current) settleDraft(map.ownerId, map.id, saver.savedKey(), saver.version());
+      if (!conflictRef.current) settleUnchanged(current, saver.savedKey(), saver.version());
       return;
     }
-    writeDraft(
-      { ...mapRef.current, nodes, edges, viewport: viewportRef.current, updatedAt: Date.now() },
-      saver.version(),
-    );
+    writeDraft(current, saver.version());
     const timer = window.setTimeout(() => void saver.flush(), AUTOSAVE_DELAY);
     return () => window.clearTimeout(timer);
   }, [nodes, edges, saver, openedInConflict, map.ownerId, map.id]);
