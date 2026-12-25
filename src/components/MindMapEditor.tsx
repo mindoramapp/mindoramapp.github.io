@@ -69,6 +69,7 @@ import { useEdgeAutoPan } from "@/features/editor/useEdgeAutoPan";
 import { ThemePanel } from "@/features/editor/components/ThemePanel";
 import { BracketEdge } from "@/features/editor/components/BracketEdge";
 import { WavyEdge } from "@/features/editor/components/WavyEdge";
+import { AudioSummary } from "@/features/audio";
 import { useThemePanel } from "@/features/editor/themeStore";
 import { useTheme } from "@/hooks/useTheme";
 import {
@@ -213,6 +214,9 @@ interface Props {
   onRemoteUpdate?: (latest: MindMap) => void;
   /** The person chose what to keep after a conflict. */
   onConflictResolved?: (resolution: ConflictResolution) => void;
+  /** The audio summary player is open. */
+  listening?: boolean;
+  onStopListening?: () => void;
 }
 
 function tokenize(value: string): string[] {
@@ -358,6 +362,8 @@ function EditorInner({
   initialConflict,
   onRemoteUpdate,
   onConflictResolved,
+  listening = false,
+  onStopListening = () => {},
 }: Props) {
   const isMobile = useIsMobile();
   const isTouch = useIsTouch();
@@ -1513,6 +1519,9 @@ function EditorInner({
     const onKeyDown = (event: KeyboardEvent) => {
       const targetTag = (event.target as HTMLElement)?.tagName;
       if (targetTag === "INPUT" || targetTag === "TEXTAREA") return;
+      // The audio player's own buttons: Enter or Tab there must not create topics. Undo still works.
+      const undoing = (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key);
+      if (!undoing && (event.target as Element | null)?.closest?.("[data-own-keys]")) return;
 
       if (event.key === "Escape") {
         setConnectMode(false);
@@ -2217,13 +2226,13 @@ function EditorInner({
       )}
 
       {/* Tablets and other touch screens that aren't compact: same node creation, own bar. */}
-      {isTouch && !isMobile && selectedNode && (
+      {isTouch && !isMobile && selectedNode && !listening && (
         <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/80 bg-card/95 p-2 shadow-[var(--shadow-soft)]">
           {nodeCreateButtons}
         </div>
       )}
 
-      {isMobile && !mobilePanelExpanded && (
+      {isMobile && !mobilePanelExpanded && !listening && (
         <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-full border border-border/80 bg-card/95 p-2 shadow-[var(--shadow-soft)]">
           {/* Phones have no Tab/Enter: node creation lives in the thumb zone. */}
           {selectedNode && (
@@ -2258,6 +2267,11 @@ function EditorInner({
           graphEdgeCount={edges.filter((e) => e.data?.kind === "graph").length}
           paused={connectMode}
         />
+      )}
+
+      {/* Closed by a conflict too: nothing should be talking behind that question. */}
+      {listening && !conflict && (
+        <AudioSummary nodes={nodes} edges={edges} onClose={onStopListening} mobile={isMobile} />
       )}
 
       {themePanelOpen && (

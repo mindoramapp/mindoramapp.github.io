@@ -28,6 +28,7 @@ import {
   GraduationCap,
   Palette,
   Search,
+  Volume2,
 } from "lucide-react";
 import { OnboardingTour } from "@/components/OnboardingTour";
 import { EditorMoreMenu } from "@/components/EditorMoreMenu";
@@ -143,6 +144,8 @@ function EditorPage() {
   const [undoSignal, setUndoSignal] = useState(0);
   const [redoSignal, setRedoSignal] = useState(0);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
+  const [listening, setListening] = useState(false);
+  useEffect(() => setListening(false), [id]);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [showTour, setShowTour] = useState(false);
   const tourScheduledRef = useRef(false);
@@ -327,13 +330,23 @@ function EditorPage() {
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <button
+            type="button"
+            data-own-keys
+            onClick={() => setListening((value) => !value)}
+            aria-pressed={listening}
+            className={`hidden h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium sm:flex pointer-coarse:min-h-11 ${listening ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
+            title="Ouvir um resumo deste mapa"
+          >
+            <Volume2 size={16} /> Ouvir
+          </button>
+          <button
             onClick={() => navigate({ to: "/review/$id", params: { id: map.id } })}
             className="h-9 px-3 rounded-lg bg-primary/10 text-primary hover:bg-primary/15 text-sm font-medium flex items-center justify-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             title="Estudar este mapa com cartões de revisão"
           >
             <GraduationCap size={16} /> <span className="hidden sm:inline">Revisar</span>
           </button>
-          <EditorMoreMenu />
+          <EditorMoreMenu onListen={() => setListening(true)} />
         </div>
       </Header>
       <div className="flex-1 relative">
@@ -453,6 +466,8 @@ function EditorPage() {
           onSaveStatusChange={setSaveStatus}
           userId={user.id}
           onShowTour={handleShowTour}
+          listening={listening}
+          onStopListening={() => setListening(false)}
         />
       </div>
 

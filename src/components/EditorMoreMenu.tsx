@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   Shapes,
   SlidersHorizontal,
+  Volume2,
 } from "lucide-react";
 import type { ExportFormat } from "@/lib/export";
 import type { PanelId } from "@/features/editor/panelLayout";
@@ -38,7 +39,7 @@ const ITEM =
   "flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-muted pointer-coarse:min-h-11";
 const SECTION = "px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground";
 
-export function EditorMoreMenu() {
+export function EditorMoreMenu({ onListen }: { onListen: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const visible = useEditorPanels((state) => state.visible);
@@ -83,6 +84,19 @@ export function EditorMoreMenu() {
           role="menu"
           className="absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-5rem)] w-64 overflow-y-auto rounded-xl border border-border bg-card p-1.5 shadow-lg"
         >
+          {/* Phones: the header has no room for the "Ouvir" button. */}
+          <div className="sm:hidden">
+            <button
+              type="button"
+              role="menuitem"
+              data-own-keys
+              onClick={run(onListen)}
+              className={ITEM}
+            >
+              <Volume2 size={16} className="text-muted-foreground" /> Ouvir resumo
+            </button>
+            <div className="my-1 h-px bg-border" />
+          </div>
           <p className={SECTION}>Exportar</p>
           {EXPORTS.map((item) => (
             <button
