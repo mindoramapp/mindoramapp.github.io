@@ -59,6 +59,11 @@ export interface MindMap {
   nodes: Node<MindNodeData>[];
   edges: Edge[];
   history?: { nodes: Node<MindNodeData>[]; edges: Edge[]; at: number }[];
+  /**
+   * Server version of the row this copy was read from. The database bumps it on every content or
+   * metadata change (not on viewport moves); saving content requires the version it was based on.
+   */
+  version?: number;
 }
 
 export interface MindFolder {
@@ -85,6 +90,7 @@ interface MindMapRow {
   nodes: Node<MindNodeData>[];
   edges: Edge[];
   history: { nodes: Node<MindNodeData>[]; edges: Edge[]; at: number }[] | null;
+  version?: number | null;
 }
 
 interface MindFolderRow {
@@ -226,6 +232,7 @@ const normalizeLocalMap = (map: Partial<MindMap>, owner: MapOwner): MindMap => {
     nodes: Array.isArray(map.nodes) ? map.nodes : [],
     edges: Array.isArray(map.edges) ? map.edges : [],
     history: Array.isArray(map.history) ? map.history : [],
+    ...(typeof map.version === "number" && { version: map.version }),
   };
 };
 
@@ -362,6 +369,7 @@ const fromRow = (row: MindMapRow): MindMap => ({
   nodes: row.nodes || [],
   edges: row.edges || [],
   history: row.history || [],
+  ...(typeof row.version === "number" && { version: row.version }),
 });
 
 const folderFromRow = (row: MindFolderRow): MindFolder => ({
@@ -618,6 +626,157 @@ export const deleteFolder = async (id: string, owner: MapOwner) => {
     }
     throw error;
   }
+};
+
+// ─── Partial writes ─────────────────────────────────────────────────────────────────────────────
+// A map already saved is never rewritten whole: the copy a screen holds may be old, and writing it
+// back would undo edits made since in another tab or device. Each action writes only its columns.
+
+/** Fields that change a map's place or name without touching its content. */
+export type MapFields = Partial<Pick<MindMap, "title" | "isFavorite" | "folderId">>;
+
+const updateLocalMap = (
+  map: Pick<MindMap, "id" | "ownerId">,
+  change: (stored: MindMap) => MindMap,
+): MindMap | null => {
+  const maps = readAllMaps(map.ownerId);
+  const index = maps.findIndex((stored) => stored.id === map.id);
+  if (index < 0) return null;
+  maps[index] = change(maps[index]);
+  saveAllMaps(maps, map.ownerId);
+  return maps[index];
+};
+
+/** Renames, (un)favorites or moves a map, writing only those columns. */
+export const updateMapFields = async (map: Pick<MindMap, "id" | "ownerId">, fields: MapFields) => {
+  const row: Partial<MindMapRow> = {};
+  if (fields.title !== undefined) row.title = fields.title;
+  if (fields.isFavorite !== undefined) row.is_favorite = fields.isFavorite;
+  if (fields.folderId !== undefined) row.folder_id = fields.folderId;
+  // Same rule as the database trigger: a metadata change is a new version of the row.
+  const writeLocal = () =>
+    updateLocalMap(map, (stored) => ({
+      ...stored,
+      ...fields,
+      version: (stored.version ?? 1) + 1,
+      updatedAt: Date.now(),
+    }));
+
+  if (!supabase) {
+    writeLocal();
+    return;
+  }
+  const { error } = await supabase
+    .from(TABLE)
+    .update(row)
+    .eq("id", map.id)
+    .eq("owner_id", map.ownerId);
+  if (error) {
+    if (isSchemaCapabilityError(error)) {
+      warnSchemaFallback();
+      writeLocal();
+      return;
+    }
+    throw error;
+  }
+};
+
+/** Content of a map as the server stores it, minus what React Flow adds while editing. */
+const TRANSIENT_NODE_FIELDS = new Set([
+  "selected",
+  "dragging",
+  "width",
+  "height",
+  "positionAbsolute",
+  "resizing",
+]);
+const TRANSIENT_EDGE_FIELDS = new Set(["selected"]);
+
+const canonical = (value: unknown, skip?: Set<string>): unknown => {
+  if (Array.isArray(value)) return value.map((item) => canonical(item));
+  if (!value || typeof value !== "object") return value;
+  const record = value as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(record)
+      .filter((key) => record[key] !== undefined && !skip?.has(key))
+      .sort()
+      .map((key) => [key, canonical(record[key])]),
+  );
+};
+
+/**
+ * A comparable fingerprint of a map's content (nodes and edges). Key order and the fields React
+ * Flow adds on screen (selection, measured size) don't count, so the copy read back from the
+ * database matches the one that was sent.
+ */
+export const mapContentKey = (content: { nodes: unknown[]; edges: unknown[] }) =>
+  JSON.stringify([
+    content.nodes.map((node) => canonical(node, TRANSIENT_NODE_FIELDS)),
+    content.edges.map((edge) => canonical(edge, TRANSIENT_EDGE_FIELDS)),
+  ]);
+
+export type ContentSaveResult =
+  /** Written; `version` is the row's version now. */
+  | { status: "saved"; version: number }
+  /** Not written: the row is at `version`, newer than the one this save was based on. */
+  | { status: "stale"; version: number }
+  /** The map no longer exists (deleted in another tab or device). */
+  | { status: "missing" };
+
+/**
+ * Saves a map's content only if the server still has `expectedVersion` (save_map). The title,
+ * folder and favorite are never sent, so a rename made elsewhere is not undone.
+ */
+export const saveMapContent = async (
+  map: MindMap,
+  expectedVersion: number,
+  content: { nodes: Node<MindNodeData>[]; edges: Edge[] },
+): Promise<ContentSaveResult> => {
+  const saveLocal = (): ContentSaveResult => {
+    const maps = readAllMaps(map.ownerId);
+    const index = maps.findIndex((stored) => stored.id === map.id);
+    if (index < 0) return { status: "missing" };
+    const stored = maps[index];
+    const current = stored.version ?? 1;
+    if (current !== expectedVersion) return { status: "stale", version: current };
+    const changed = mapContentKey(stored) !== mapContentKey(content);
+    const version = changed ? current + 1 : current;
+    maps[index] = {
+      ...stored,
+      nodes: content.nodes,
+      edges: content.edges,
+      version,
+      updatedAt: changed ? Date.now() : stored.updatedAt,
+    };
+    saveAllMaps(maps, map.ownerId);
+    return { status: "saved", version };
+  };
+
+  if (!supabase) return saveLocal();
+
+  const { data, error } = await supabase.rpc("save_map", {
+    p_map_id: map.id,
+    p_expected_version: expectedVersion,
+    p_title: null,
+    p_nodes: content.nodes,
+    p_edges: content.edges,
+  });
+  if (error) {
+    if ("code" in error && error.code === "P0002") return { status: "missing" };
+    if (("code" in error && error.code === "PGRST202") || isSchemaCapabilityError(error)) {
+      // Database without save_map (older schema): the previous whole-row save, unversioned.
+      warnSchemaFallback();
+      await upsertMap({ ...map, ...content, updatedAt: Date.now() });
+      return { status: "saved", version: expectedVersion };
+    }
+    throw error;
+  }
+  const result = (Array.isArray(data) ? data[0] : data) as
+    { ok?: boolean; version?: number } | null | undefined;
+  if (!result || typeof result.version !== "number") throw new Error("save_map: resposta vazia");
+  return result.ok
+    ? { status: "saved", version: result.version }
+    : { status: "stale", version: result.version };
 };
 
 export const deleteMap = async (id: string, owner: MapOwner) => {
@@ -1075,10 +1234,23 @@ export const createFolder = (
   updatedAt: Date.now(),
 });
 
-export const updateMapViewport = async (map: MindMap, viewport: ViewportState) => {
-  await upsertMap({
-    ...map,
-    viewport,
-    updatedAt: Date.now(),
-  });
+/** Saves only where the map is looked at; never touches its content and never bumps `version`. */
+export const updateMapViewport = async (
+  map: Pick<MindMap, "id" | "ownerId">,
+  viewport: ViewportState,
+) => {
+  const writeLocal = () => updateLocalMap(map, (stored) => ({ ...stored, viewport }));
+  if (!supabase) return writeLocal();
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ viewport })
+    .eq("id", map.id)
+    .eq("owner_id", map.ownerId);
+  if (error) {
+    if (isSchemaCapabilityError(error)) {
+      warnSchemaFallback();
+      return writeLocal();
+    }
+    throw error;
+  }
 };

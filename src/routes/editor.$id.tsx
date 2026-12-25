@@ -4,12 +4,16 @@ import { useAuth } from "@/store/auth";
 import { Header } from "@/components/Header";
 import { UpgradePill } from "@/features/subscriptions";
 import { MindMapEditor, type SaveStatus } from "@/components/MindMapEditor";
-import { getMap, type MindMap } from "@/store/maps";
+import { getMap, updateMapFields, type MindMap } from "@/store/maps";
 import { withNewerDraft } from "@/features/editor/draftBackup";
+import type { MapContent } from "@/features/editor/mapSaver";
+import type { ConflictResolution } from "@/features/editor/components/SaveConflictDialog";
+import { reportActionError } from "@/lib/feedback";
 import { toast } from "sonner";
 import {
   ArrowLeft,
   Brain,
+  AlertTriangle,
   Check,
   CloudOff,
   GitBranch,
@@ -94,17 +98,20 @@ function SaveIndicator({ status }: { status: SaveStatus }) {
     saving: { icon: <Loader2 size={14} className="animate-spin" />, label: "Salvando…" },
     saved: { icon: <Check size={14} />, label: "Salvo" },
     local: { icon: <CloudOff size={14} />, label: "Sem conexão: guardado neste aparelho" },
+    conflict: {
+      icon: <AlertTriangle size={14} />,
+      label: "Não salvo: o mapa mudou em outro lugar",
+    },
   }[status];
+  const warn = status === "local" || status === "conflict";
   return (
     <span
       role="status"
       title={content.label}
-      className={`flex shrink-0 items-center gap-1 text-xs ${status === "local" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}
+      className={`flex shrink-0 items-center gap-1 text-xs ${warn ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}
     >
       {content.icon}
-      <span className={status === "local" ? "hidden md:inline" : "hidden sm:inline"}>
-        {content.label}
-      </span>
+      <span className={warn ? "hidden md:inline" : "hidden sm:inline"}>{content.label}</span>
     </span>
   );
 }
@@ -119,6 +126,13 @@ function EditorPage() {
   const { user, initialized, init } = useAuth();
   const navigate = useNavigate();
   const [map, setMap] = useState<MindMap | null>(null);
+  // What the server holds when `map` shows a restored draft; and a draft that needs a decision.
+  const [savedContent, setSavedContent] = useState<MapContent | undefined>();
+  const [draftConflict, setDraftConflict] = useState<
+    { latest: MindMap; local: MapContent } | undefined
+  >();
+  // Changes when the editor must start over from a map (after a conflict).
+  const [editorKey, setEditorKey] = useState(0);
   const [loadingMap, setLoadingMap] = useState(true);
   const [view, setView] = useState<"tree" | "graph">("graph");
   const orientation = "horizontal" as const;
@@ -171,9 +185,18 @@ function EditorPage() {
         }
 
         if (!cancelled) {
-          const { map: mapToOpen, restored } = withNewerDraft(loadedMap);
+          const { map: mapToOpen, restored, conflict } = withNewerDraft(loadedMap);
           if (restored)
             toast.info("Recuperamos alterações que ainda não tinham sido salvas no servidor.");
+          setSavedContent(
+            restored ? { nodes: loadedMap.nodes, edges: loadedMap.edges } : undefined,
+          );
+          setDraftConflict(
+            conflict
+              ? { latest: loadedMap, local: { nodes: conflict.nodes, edges: conflict.edges } }
+              : undefined,
+          );
+          setEditorKey((key) => key + 1);
           setMap(mapToOpen);
           setView(loadedMap.mode === "study" ? "tree" : "graph");
         }
@@ -201,6 +224,26 @@ function EditorPage() {
       return () => window.clearTimeout(t);
     }
   }, [map, userId]);
+
+  const resolveConflict = ({ open, copy }: ConflictResolution) => {
+    setDraftConflict(undefined);
+    setSavedContent(undefined);
+    if (copy) {
+      toast.success(`Sua versão foi guardada como “${copy.title}”.`, {
+        action: {
+          label: "Abrir",
+          onClick: () => navigate({ to: "/editor/$id", params: { id: copy.id } }),
+        },
+      });
+    }
+    if (!open) {
+      navigate(copy ? { to: "/editor/$id", params: { id: copy.id } } : { to: "/dashboard" });
+      return;
+    }
+    // Start over from the server's version.
+    setEditorKey((key) => key + 1);
+    setMap(open);
+  };
 
   const handleShowTour = () => {
     if (userId) resetOnboarding(userId);
@@ -266,7 +309,16 @@ function EditorPage() {
             <ArrowLeft size={14} /> <span className="hidden md:inline">Voltar</span>
           </button>
         )}
-        <MapTitle title={map.title} onRename={(title) => setMap({ ...map, title })} />
+        <MapTitle
+          title={map.title}
+          onRename={(title) => {
+            setMap((current) => (current ? { ...current, title } : current));
+            // Only the name: the rest of this copy may be older than the server's.
+            updateMapFields(map, { title }).catch((error) =>
+              reportActionError(error, "Não foi possível renomear o mapa agora."),
+            );
+          }}
+        />
         <SaveIndicator status={saveStatus} />
         <UpgradePill />
 
@@ -369,7 +421,24 @@ function EditorPage() {
           </button>
         </div>
         <MindMapEditor
+          key={`${map.id}:${editorKey}`}
           map={map}
+          savedContent={savedContent}
+          initialConflict={draftConflict}
+          onRemoteUpdate={(latest) =>
+            setMap((current) =>
+              current
+                ? {
+                    ...current,
+                    title: latest.title,
+                    folderId: latest.folderId,
+                    isFavorite: latest.isFavorite,
+                    version: latest.version,
+                  }
+                : current,
+            )
+          }
+          onConflictResolved={resolveConflict}
           mode={view}
           orientation={orientation}
           connectMode={connectMode}

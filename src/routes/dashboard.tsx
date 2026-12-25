@@ -69,6 +69,7 @@ import {
   loadFolders,
   loadMaps,
   upsertFolder,
+  updateMapFields,
   upsertMap,
   type MindFolder,
   type MindMap,
@@ -338,9 +339,11 @@ function DashboardPage() {
 
   const renameMap = (map: MindMap, name: string) =>
     runAction(async () => {
-      const updated = { ...map, title: name, updatedAt: Date.now() };
-      setMaps((current) => current.map((entry) => (entry.id === map.id ? updated : entry)));
-      await upsertMap(updated);
+      setMaps((current) =>
+        current.map((entry) => (entry.id === map.id ? { ...entry, title: name } : entry)),
+      );
+      // Only the name: this copy of the map may be older than the server's content.
+      await updateMapFields(map, { title: name });
     }, "Não foi possível renomear o mapa agora.");
 
   const importMapFile = async (file: File) => {
@@ -470,8 +473,7 @@ function DashboardPage() {
       if (!user) return;
       const folder = createFolder({ id: user.id, email: user.email }, "Nova pasta", parentId);
       await upsertFolder(folder);
-      for (const map of mapsToMove)
-        await upsertMap({ ...map, folderId: folder.id, updatedAt: Date.now() });
+      for (const map of mapsToMove) await updateMapFields(map, { folderId: folder.id });
       if (parentId) setExpandedFolders((current) => ({ ...current, [parentId]: true }));
       setOrganizationOpen(true);
       await refreshData();
@@ -539,7 +541,7 @@ function DashboardPage() {
 
   const toggleFavorite = (map: MindMap) =>
     runAction(async () => {
-      await upsertMap({ ...map, isFavorite: !map.isFavorite, updatedAt: Date.now() });
+      await updateMapFields(map, { isFavorite: !map.isFavorite });
       await refreshData();
       toast.success(
         map.isFavorite ? "Mapa removido dos favoritos." : "Mapa adicionado aos favoritos.",
@@ -548,7 +550,7 @@ function DashboardPage() {
 
   const moveMapHandler = (map: MindMap, folderId: string | null) =>
     runAction(async () => {
-      await upsertMap({ ...map, folderId, updatedAt: Date.now() });
+      await updateMapFields(map, { folderId });
       await refreshData();
       toast.success(
         folderId

@@ -38,7 +38,17 @@ import {
 import { MindNode } from "./MindNode";
 import { FloatingPanel, PanelDockItem, type PanelPosition } from "./FloatingPanel";
 import { useEditorPanels } from "@/features/editor/panelsStore";
-import { clearDraft, writeDraft } from "@/features/editor/draftBackup";
+import { discardDraft, settleDraft, versionOf, writeDraft } from "@/features/editor/draftBackup";
+import {
+  createMapSaver,
+  type MapContent,
+  type SaveConflict,
+  type SaverStatus,
+} from "@/features/editor/mapSaver";
+import {
+  SaveConflictDialog,
+  type ConflictResolution,
+} from "@/features/editor/components/SaveConflictDialog";
 import {
   defaultPanelLayout,
   loadPanelLayout,
@@ -88,6 +98,9 @@ import { reportActionError } from "@/lib/feedback";
 import { fitsLimit, limitOf, PlanLimitError, useEntitlements } from "@/features/subscriptions";
 import {
   createBlankMap,
+  getMap,
+  saveMapContent,
+  updateMapViewport,
   upsertMap,
   type MindMap,
   type MindNodeData,
@@ -98,6 +111,8 @@ const nodeTypes = { mind: MindNode };
 
 const VISIBLE_ONLY_THRESHOLD = 150;
 const AUTOSAVE_DELAY = 500;
+/** Where the map is looked at is saved apart from its content, less often. */
+const VIEWPORT_SAVE_DELAY = 1500;
 const EDGE_TYPES = { wavy: WavyEdge, bracket: BracketEdge };
 
 /**
@@ -161,8 +176,11 @@ const setShowInspector = (value: Visibility) => useEditorPanels.getState().set("
 const setShowHelp = (value: Visibility) => useEditorPanels.getState().set("help", value);
 const setShowMiniMap = (value: Visibility) => useEditorPanels.getState().set("minimap", value);
 
-/** "local": the server save failed, the change is kept on this device until the next try. */
-export type SaveStatus = "saving" | "saved" | "local";
+/**
+ * "local": the server save failed, the change is kept on this device until the next try.
+ * "conflict": the map changed elsewhere; saving stopped until the person chooses what to keep.
+ */
+export type SaveStatus = SaverStatus;
 
 interface Props {
   map: MindMap;
@@ -177,6 +195,14 @@ interface Props {
   onSaveStatusChange?: (status: SaveStatus) => void;
   userId?: string;
   onShowTour?: () => void;
+  /** Content the server holds, when `map` shows a restored draft on top of it. */
+  savedContent?: MapContent;
+  /** A draft on this device that couldn't be applied: ask before anything else. */
+  initialConflict?: { latest: MindMap; local: MapContent };
+  /** The name, folder or favorite changed elsewhere while editing. */
+  onRemoteUpdate?: (latest: MindMap) => void;
+  /** The person chose what to keep after a conflict. */
+  onConflictResolved?: (resolution: ConflictResolution) => void;
 }
 
 function tokenize(value: string): string[] {
@@ -318,6 +344,10 @@ function EditorInner({
   onSaveStatusChange,
   userId,
   onShowTour,
+  savedContent,
+  initialConflict,
+  onRemoteUpdate,
+  onConflictResolved,
 }: Props) {
   const isMobile = useIsMobile();
   const isTouch = useIsTouch();
@@ -462,55 +492,113 @@ function EditorInner({
   const saveFailureNotified = useRef(false);
 
   // Autosave: each change goes to this device right away (draft) and to the server 500ms after
-  // the last change. Leaving the editor, closing the tab or hiding it flushes the pending save,
-  // so a quick edit right before navigating away isn't lost.
-  const pendingSave = useRef<MindMap | null>(null);
+  // the last change, one save at a time and only on top of the server version it was based on
+  // (see mapSaver.ts). Leaving the editor, closing the tab or hiding it flushes the pending save,
+  // so a quick edit right before navigating away isn't lost. Opening a map without editing it
+  // writes nothing.
   const saveStatusRef = useRef(onSaveStatusChange);
   saveStatusRef.current = onSaveStatusChange;
+  const onRemoteUpdateRef = useRef(onRemoteUpdate);
+  onRemoteUpdateRef.current = onRemoteUpdate;
+  const mapRef = useRef(map);
+  mapRef.current = map;
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const [conflict, setConflict] = useState<(SaveConflict & { local?: MapContent }) | null>(
+    () => initialConflict ?? null,
+  );
+  const conflictRef = useRef(conflict);
+  conflictRef.current = conflict;
 
-  const flushSave = useCallback(() => {
-    const snapshot = pendingSave.current;
-    if (!snapshot) return;
-    pendingSave.current = null;
-    upsertMap(snapshot)
-      .then(() => {
-        saveFailureNotified.current = false;
-        clearDraft(snapshot.ownerId, snapshot.id, snapshot.updatedAt);
-        // A newer change may already be waiting for its own save.
-        if (!pendingSave.current) saveStatusRef.current?.("saved");
-      })
-      .catch((error) => {
-        saveStatusRef.current?.("local");
-        if (saveFailureNotified.current) return;
-        saveFailureNotified.current = true;
-        reportActionError(
-          error,
-          "Não foi possível salvar no servidor. Suas alterações ficaram guardadas neste aparelho e serão enviadas na próxima alteração.",
-        );
-      });
+  const [saver] = useState(() =>
+    createMapSaver(
+      { version: versionOf(map), content: savedContent ?? map },
+      {
+        save: (expectedVersion, content) =>
+          saveMapContent(mapRef.current, expectedVersion, content),
+        fetchLatest: () =>
+          getMap(mapRef.current.id, {
+            id: mapRef.current.ownerId,
+            email: mapRef.current.ownerEmail,
+          }),
+      },
+      {
+        onStatus: (status) => saveStatusRef.current?.(status),
+        onSaved: (version, savedKey) => {
+          saveFailureNotified.current = false;
+          settleDraft(mapRef.current.ownerId, mapRef.current.id, savedKey, version);
+        },
+        onRemoteUpdate: (latest) => onRemoteUpdateRef.current?.(latest),
+        onConflict: (found) => setConflict(found),
+        onError: (error) => {
+          if (saveFailureNotified.current) return;
+          saveFailureNotified.current = true;
+          reportActionError(
+            error,
+            "Não foi possível salvar no servidor. Suas alterações ficaram guardadas neste aparelho e serão enviadas na próxima alteração.",
+          );
+        },
+      },
+    ),
+  );
+
+  useEffect(() => {
+    if (!saver.change({ nodes, edges })) {
+      // Back to what the server has (or already on its way): no unsaved draft to keep.
+      if (!conflictRef.current) settleDraft(map.ownerId, map.id, saver.savedKey(), saver.version());
+      return;
+    }
+    writeDraft(
+      { ...mapRef.current, nodes, edges, viewport: viewportRef.current, updatedAt: Date.now() },
+      saver.version(),
+    );
+    const timer = window.setTimeout(() => void saver.flush(), AUTOSAVE_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [nodes, edges, saver, map.ownerId, map.id]);
+
+  // The viewport goes in its own small write: panning never rewrites the map or bumps its version.
+  const persistedViewport = useRef<ViewportState>(map.viewport);
+  const flushViewport = useCallback(() => {
+    const next = viewportRef.current;
+    const saved = persistedViewport.current;
+    if (next.x === saved.x && next.y === saved.y && next.zoom === saved.zoom) return;
+    persistedViewport.current = next;
+    updateMapViewport(mapRef.current, next).catch((error) =>
+      console.warn("[maps] Falha ao salvar a posição do mapa", error),
+    );
   }, []);
 
   useEffect(() => {
-    const snapshot = { ...map, nodes, edges, viewport, updatedAt: Date.now() };
-    pendingSave.current = snapshot;
-    writeDraft(snapshot);
-    saveStatusRef.current?.("saving");
-    const timer = window.setTimeout(flushSave, AUTOSAVE_DELAY);
+    const timer = window.setTimeout(flushViewport, VIEWPORT_SAVE_DELAY);
     return () => window.clearTimeout(timer);
-  }, [nodes, edges, viewport, map, flushSave]);
+  }, [viewport, flushViewport]);
 
   useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === "hidden") flushSave();
+    const flushAll = () => {
+      void saver.flush();
+      flushViewport();
     };
-    window.addEventListener("pagehide", flushSave);
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flushAll();
+    };
+    window.addEventListener("pagehide", flushAll);
     document.addEventListener("visibilitychange", onHide);
     return () => {
-      window.removeEventListener("pagehide", flushSave);
+      window.removeEventListener("pagehide", flushAll);
       document.removeEventListener("visibilitychange", onHide);
-      flushSave(); // leaving the editor
+      flushAll(); // leaving the editor
     };
-  }, [flushSave]);
+  }, [saver, flushViewport]);
+
+  const resolveConflict = useCallback(
+    (resolution: ConflictResolution) => {
+      // This version is now in the copy, or the person chose to drop it.
+      discardDraft(mapRef.current.ownerId, mapRef.current.id);
+      setConflict(null);
+      onConflictResolved?.(resolution);
+    },
+    [onConflictResolved],
+  );
 
   const { undo, redo, canUndo, canRedo } = useGraphHistory(
     nodes,
@@ -1896,6 +1984,14 @@ function EditorInner({
           onStep={stepSearch}
           onClose={closeSearch}
           focusSignal={searchFocusSignal}
+        />
+      )}
+      {conflict && (
+        <SaveConflictDialog
+          map={map}
+          latest={conflict.latest}
+          local={conflict.local ?? { nodes, edges }}
+          onResolved={resolveConflict}
         />
       )}
 

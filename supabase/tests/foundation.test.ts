@@ -282,6 +282,37 @@ describe("save_map (versioned autosave)", () => {
     expect(row.title).toBe("Aba nova");
   });
 
+  it("keeps the name when the title is null, as the editor's autosave sends it", async () => {
+    const user = await t.createUser();
+    const mapId = await t.createMap(user.id);
+    await t.as(user.id, "update mind_maps set title = 'Renomeado no painel' where id = $1", [
+      mapId,
+    ]);
+    const [result] = await t.as<SaveResult>(
+      user.id,
+      "select ok, version from save_map($1, 2, null, $2, '[]')",
+      [mapId, nodesJson(3)],
+    );
+    expect(result).toEqual({ ok: true, version: 3 });
+    const [row] = await t.admin<{ title: string; n: number }>(
+      "select title, jsonb_array_length(nodes) as n from mind_maps where id = $1",
+      [mapId],
+    );
+    expect(row).toEqual({ title: "Renomeado no painel", n: 3 });
+  });
+
+  it("a favorite-only update keeps the content and bumps the version", async () => {
+    const user = await t.createUser();
+    const mapId = await t.createMap(user.id, 2);
+    const [row] = await t.as<{ version: number; n: number }>(
+      user.id,
+      `update mind_maps set is_favorite = true where id = $1
+       returning version, jsonb_array_length(nodes) as n`,
+      [mapId],
+    );
+    expect(row).toEqual({ version: 2, n: 2 });
+  });
+
   it("treats another user's map as not found", async () => {
     const owner = await t.createUser();
     const intruder = await t.createUser();
