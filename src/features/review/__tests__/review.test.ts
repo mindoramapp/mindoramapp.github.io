@@ -40,14 +40,27 @@ describe("buildCards", () => {
 
   it("creates one card per branch, general topics first, answers in canvas order", () => {
     expect(buildCards(nodes, edges)).toEqual([
-      { nodeId: "root", prompt: "Revolução Francesa", path: [], answers: ["Contexto", "Causas"] },
+      {
+        nodeId: "root",
+        prompt: "Revolução Francesa",
+        path: [],
+        answers: ["Contexto", "Causas"],
+        answerIds: ["contexto", "causas"],
+      },
       {
         nodeId: "contexto",
         prompt: "Contexto",
         path: ["Revolução Francesa"],
         answers: ["Absolutismo", "Iluminismo"],
+        answerIds: ["abs", "ilu"],
       },
-      { nodeId: "causas", prompt: "Causas", path: ["Revolução Francesa"], answers: ["Impostos"] },
+      {
+        nodeId: "causas",
+        prompt: "Causas",
+        path: ["Revolução Francesa"],
+        answers: ["Impostos"],
+        answerIds: ["imp"],
+      },
     ]);
   });
 
@@ -109,6 +122,7 @@ describe("sessions and mastery", () => {
     prompt: id,
     path: [],
     answers: ["x"],
+    answerIds: [`${id}1`],
   }));
 
   it("puts overdue reviews first, then unseen cards, capped", () => {

@@ -12,6 +12,8 @@ export interface ReviewCard {
   path: string[];
   /** Sub-topics the learner should remember, in the order they appear on the canvas. */
   answers: string[];
+  /** The topics behind `answers`, in the same order. */
+  answerIds: string[];
   /** The learner's own notes on this topic, shown with the answer. */
   note?: string;
 }
@@ -63,6 +65,7 @@ export function buildCards(nodes: Node<MindNodeData>[], edges: Edge[]): ReviewCa
         prompt: labelOf(node),
         path,
         answers: kids.map((kid) => labelOf(byId.get(kid)!)),
+        answerIds: kids,
         note: node.data.note?.trim() || undefined,
       });
     }

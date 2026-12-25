@@ -46,6 +46,8 @@ export interface MindNodeData {
   mapFont?: MapFont;
   /** Map format (root only): branches to the right when unset, on both sides, or downwards. */
   layout?: MapLayout;
+  /** Day of the exam, "2026-12-25" (root only): the reviews are planned up to it. */
+  examDate?: string;
 }
 
 export interface MapOwner {

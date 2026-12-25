@@ -39,6 +39,7 @@ import {
 import { MapThumbnail } from "@/features/dashboard/MapThumbnail";
 import { TemplateGallery } from "@/features/dashboard/TemplateGallery";
 import type { TemplateEntry } from "@/features/dashboard/templates";
+import { ReviewToday } from "@/features/review/components/ReviewToday";
 import { reportActionError, runAction } from "@/lib/feedback";
 import {
   isFreePlan,
@@ -876,6 +877,8 @@ function DashboardPage() {
             </button>
           </div>
         </section>
+
+        {maps.length > 0 && <ReviewToday maps={maps} userId={user.id} />}
 
         {maps.length > 0 && (
           <div className="relative mx-auto flex w-full max-w-2xl items-center gap-4 px-4 py-3">

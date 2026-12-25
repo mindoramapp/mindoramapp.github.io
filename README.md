@@ -43,6 +43,11 @@ Zustand · Tailwind CSS 4 · Supabase (auth + banco).
 **Modo revisão** (botão "Revisar" no editor): cada ramo do mapa vira um cartão de estudo, com
 revisão espaçada. Tecla Espaço revela a resposta; 1, 2 e 3 avaliam. O progresso fica em
 `review_cards`, e o domínio do mapa aparece em %.
+A revisão tem duas formas, escolhidas na abertura: **No mapa** (o próprio mapa com as respostas
+cobertas, revela tocando) e **Em cartões**. Com a **data da prova** (guardada na ideia central,
+`examDate`), o que só voltaria depois dela é antecipado para os três últimos dias e os cartões
+novos são divididos pelos dias que restam; nada muda em `review_cards`. A tela inicial mostra
+**Para revisar hoje**, com o que venceu em todos os mapas em estudo.
 
 **Celular e tablet:** em telas compactas (até 767 px de largura, ou até 560 px de altura no
 celular deitado), o editor mostra a mesma barra de ferramentas só com ícones, e uma barra

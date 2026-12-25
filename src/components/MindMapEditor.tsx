@@ -104,6 +104,7 @@ import {
   type OutlineItem,
 } from "@/features/editor/branches";
 import { BranchInfoContext, KeyHintContext } from "@/features/editor/branchContext";
+import { edgeLook, mapLook, nodeLook } from "@/features/editor/mapLook";
 import { MapSearch } from "@/features/editor/components/MapSearch";
 import { plainText } from "@/features/editor/richText";
 import { fileToNodeImage, imageFromTransfer, NodeImageError } from "@/features/editor/nodeImage";
@@ -1023,14 +1024,11 @@ function EditorInner({
   }, [selectedId, edges, nodes]);
 
   const rootNode = nodes.find((node) => node.data.isRoot);
-  const presetId: ThemePresetId = rootNode?.data.mapTheme ?? "default";
   const { theme: appTheme } = useTheme();
-  const preset = presetById(presetId);
-  // A theme can suggest its own node style ("Suave": text only) until the map picks one.
-  const nodeStyle: NodeBox = rootNode?.data.nodeStyle ?? preset.defaultBox ?? "box";
-  const edgeShape: EdgeShape = rootNode?.data.edgeShape ?? preset.defaultEdgeShape ?? "bracket";
-  const mapFont = mapFontOf(nodes);
-  const canvas = canvasColor(preset, appTheme === "dark");
+  const { presetId, preset, nodeStyle, edgeShape, mapFont, canvas, ownCanvas } = mapLook(
+    nodes,
+    appTheme === "dark",
+  );
   // Focus dimming for nodes and lines outside the selection. White on white needs a milder fade
   // than dark on dark, or the rest of the map disappears on the light theme.
   const dimNode = appTheme === "dark" ? 0.35 : 0.65;
@@ -1045,23 +1043,17 @@ function EditorInner({
   const styledNodes = useMemo(
     () =>
       nodes.map((node) => {
-        const plain = (node.data.appearance?.box ?? nodeStyle) === "text";
+        const look = nodeLook(node, { preset, nodeStyle, canvas }, branches.get(node.id));
         const faded = searchMatchSet
           ? !searchMatchSet.has(node.id)
           : Boolean(connectedSet && !connectedSet.has(node.id));
         return {
           ...node,
           hidden: collapse.hidden.has(node.id),
-          className: plain ? (node.data.isRoot ? "mm-plain mm-root" : "mm-plain") : undefined,
+          className: look.className,
           style: {
             ...node.style,
-            ...nodeVariables(
-              preset,
-              node.data.appearance,
-              Boolean(node.data.isRoot),
-              branches.get(node.id),
-              plain ? { canvas } : undefined,
-            ),
+            ...look.variables,
             opacity: faded ? dimNode : 1,
             transition: "opacity 200ms ease",
           },
@@ -1074,30 +1066,18 @@ function EditorInner({
     () =>
       edges.map((edge) => {
         const involved = selectedId && (edge.source === selectedId || edge.target === selectedId);
-        const appearance = edge.data?.appearance as EdgeAppearance | undefined;
-        const kind = edge.data?.kind === "graph" ? "graph" : "tree";
         const isSelected = edge.id === selectedEdgeId;
-        const themed = edgeStyle(preset, appearance, kind, branches.get(edge.target));
+        const { kind, ...look } = edgeLook(edge, { preset, edgeShape }, branches.get(edge.target));
         return {
           ...edge,
           hidden: collapse.hidden.has(edge.source) || collapse.hidden.has(edge.target),
-          // With brackets, cross-links are firm too: right angles with rounded corners.
-          type:
-            appearance?.line === "wavy"
-              ? "wavy"
-              : edgeShape === "bracket"
-                ? kind === "tree"
-                  ? "bracket"
-                  : "smoothstep"
-                : edge.type,
-          pathOptions: { borderRadius: 12, offset: 16 },
-          className: kind === "graph" ? "graph-edge" : "tree-edge",
+          ...look,
           animated: kind === "graph" && Boolean(involved) && !liteMode,
           style: {
-            ...themed,
+            ...look.style,
             ...(isSelected && {
               filter: "drop-shadow(0 0 3px var(--primary))",
-              strokeWidth: Number(themed.strokeWidth ?? 2) + 1,
+              strokeWidth: Number(look.style.strokeWidth ?? 2) + 1,
             }),
             opacity:
               searchMatchSet || (selectedId && !involved) || (selectedEdgeId && !isSelected)
@@ -2038,7 +2018,7 @@ function EditorInner({
       }}
       className={`relative h-full w-full mm-font-${mapFont} ${presetId === "suave" ? "mm-soft" : ""} ${connectMode ? "cursor-crosshair" : ""} ${connecting ? "mm-connecting" : ""}`}
       style={
-        preset.canvas || (preset.canvasLight && appTheme !== "dark")
+        ownCanvas
           ? ({ background: canvas, "--mm-canvas": canvas } as React.CSSProperties)
           : undefined
       }

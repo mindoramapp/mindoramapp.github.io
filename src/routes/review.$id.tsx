@@ -59,7 +59,7 @@ function ReviewPage() {
       <Header>
         <h1 className="truncate font-semibold">{data ? data.map.title : "Revisão"}</h1>
       </Header>
-      <main className="flex-1">
+      <main className="relative flex-1">
         {blocked ? (
           <div className="mx-auto mt-16 w-full max-w-lg rounded-3xl border border-border bg-card p-8 text-center">
             <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary">

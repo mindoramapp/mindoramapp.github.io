@@ -1,4 +1,5 @@
 // Export/import of mind maps: image (PNG/SVG), Markdown outline and Mindora JSON
+import { isExamDate } from "@/features/review/exam";
 import { getRectOfNodes, getTransformForBounds, type Edge, type Node } from "reactflow";
 import type { MapMode, MindMap, MindNodeData, ViewportState } from "@/store/maps";
 import { isSafeNodeImage, sanitizeNodeUrl } from "@/lib/security";
@@ -251,6 +252,7 @@ const importNodeData = (data: Record<string, unknown>): MindNodeData => {
   if (clean.isRoot && isNodeBox(data.nodeStyle)) clean.nodeStyle = data.nodeStyle;
   if (clean.isRoot && isMapFont(data.mapFont)) clean.mapFont = data.mapFont;
   if (clean.isRoot && isMapLayout(data.layout)) clean.layout = data.layout;
+  if (clean.isRoot && isExamDate(data.examDate)) clean.examDate = data.examDate;
   if (data.collapsed === true) clean.collapsed = true;
   if (isNodeIcon(data.icon)) clean.icon = data.icon;
   if (isSafeNodeImage(data.image)) clean.image = data.image;
