@@ -1,6 +1,6 @@
-// The landing as one scene: a night of study, from dusk to dawn. The student's glasses open it; a
+// The landing as one scene: a night of study, from dusk to the hour before dawn. The student's glasses open it; a
 // line of light leaves the constellation and runs down the page like a mind map (LinhaDeLuz); the
-// same hills hold the app at night and the invitation at dawn. Styles: "Landing scene" in styles.css.
+// same hills hold the app at night and, at the end, a sky to draw on (CeuDeIdeias). Styles: "Landing scene" in styles.css.
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import "@fontsource/fraunces/latin-400.css";
@@ -9,6 +9,7 @@ import "@fontsource-variable/space-grotesk";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { InstallAppButton } from "@/features/pwa/InstallInvitation";
 import { useAuth } from "@/store/auth";
+import { CeuDeIdeias } from "./CeuDeIdeias";
 import { CeuVivo } from "./CeuVivo";
 import { LinhaDeLuz } from "./LinhaDeLuz";
 import { useCena, useLuzNaBorda } from "./useCena";
@@ -20,10 +21,8 @@ import vitrineComputador from "@/assets/landing/vitrine-computador.webp";
 import vitrineCelular from "@/assets/landing/vitrine-celular.webp";
 // Mood images generated with Gemini from the prompts in divulgacao/referencias/PROMPTS_GEMINI.md.
 import revisaoEstudante from "@/assets/landing/revisao-estudante.webp";
-// The same place in two lights (1493 × 640, same hills; prompts in prototipo.local/
-// PROMPTS-PAISAGEM.md). The night's hills are also cut out, so the laptop rises from behind them.
+// The night landscape (1493 × 640; prompts in prototipo.local/PROMPTS-PAISAGEM.md). Its hills are also cut out, so the laptop rises from behind them.
 import paisagemNoite from "@/assets/landing/paisagem-noite.webp";
-import paisagemAmanhecer from "@/assets/landing/paisagem-amanhecer.webp";
 import colinasNoite from "@/assets/landing/colinas-noite.webp";
 
 // Real screenshots of the app (demo account), taken by divulgacao/ferramentas/capturar_telas.mjs.
@@ -319,7 +318,7 @@ export function LandingPage() {
       <LinhaDeLuz still={still} />
       <LogoIntro still={still} />
 
-      {/* The scene goes from dusk to dawn with its own colors on both themes, so this page has no
+      {/* The scene goes through one night with its own colors on both themes, so this page has no
           theme button; the header keeps the dark tokens. */}
       <header className="cena-cab dark" data-cab data-fase="entardecer">
         <button
@@ -605,8 +604,8 @@ export function LandingPage() {
         </section>
       </main>
 
-      {/* Dawn on the same hills. What was reviewed is still lit in the morning sky. */}
-      <footer className="cena-final" data-ceu="amanhecer">
+      {/* The last hour of the night, on the same hills: the invitation, and a sky to draw on. */}
+      <footer className="cena-final" data-ceu="fim">
         <div className="cena-bloco cena-final__convite" data-entra>
           <span className="cena-final__no" data-trilha={8} aria-hidden="true" />
           <h2>
@@ -622,23 +621,17 @@ export function LandingPage() {
               <ArrowRight size={16} />
             </Link>
             {!appDestination && (
-              <Link to="/login" className="cena-pilula cena-pilula--clara">
+              <Link to="/login" className="cena-pilula cena-pilula--vidro">
                 Já tenho conta
               </Link>
             )}
           </div>
         </div>
-        <div className="cena-final__lugar" aria-hidden="true">
-          <img
-            className="cena-final__ceu"
-            src={paisagemAmanhecer}
-            width={1493}
-            height={640}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        </div>
+        <CeuDeIdeias
+          still={still}
+          to={primaryCta}
+          callToAction={appDestination ? "Abrir meus mapas" : "Criar conta grátis"}
+        />
         <div className="cena-final__rodape">
           <div className="cena-bloco cena-final__linha">
             <div className="flex items-center gap-3">

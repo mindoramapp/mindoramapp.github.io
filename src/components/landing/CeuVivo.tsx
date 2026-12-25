@@ -1,22 +1,14 @@
-// The landing's living sky: one night of study, from dusk to dawn, drawn with WebGL noise.
+// The landing's living sky: one night of study, from dusk to the hour before dawn, drawn with WebGL noise.
 // The sky canvas is as tall as the PAGE and scrolls with it, so scrolling never redraws it and each
 // section always has the same sky behind it (text contrast is fixed). It ripples at ~15 fps, only
 // while the page is still and visible. Without WebGL the page keeps a CSS gradient (.cena-sem-webgl).
 // A second, small canvas is the mist in front of the hero portrait.
 import { useEffect, useRef } from "react";
 import { restingBox } from "./useCena";
+import { COMMON, createProgram } from "./webgl";
 
-const VERT = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
-
-const COMMON = `precision highp float;
-float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float ruido(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*ruido(p);p=p*2.02+vec2(13.1,7.7);a*=.5;}return s;}
-float passo(float a,float b,float x){return smoothstep(0.,1.,clamp((x-a)/(b-a),0.,1.));}
-`;
-
-// uMarcos: hero bottom, night landscape top, night landscape bottom, dawn top (page px).
-// uFim: dawn bottom (page height). uNuvem: where the cloud leaves the glasses (page px).
+// uMarcos: hero bottom, night landscape top, night landscape bottom, top of the end (page px).
+// uNuvem: where the cloud leaves the glasses (page px).
 const SKY = `${COMMON}
 uniform vec2 uTela; uniform vec2 uCss; uniform float uTempo; uniform vec4 uMarcos; uniform vec2 uNuvem;
 void main(){
@@ -55,12 +47,11 @@ void main(){
   float madrugada=passo(mix(uMarcos.z,uMarcos.w,.55),uMarcos.w-200.,px.y);
   funda=mix(funda,vec3(.05,.07,.17)+vec3(.04,.03,.08)*fita,madrugada);
   cor=mix(cor,funda,fechada);
-  // Dawn: light lavender, settling into the top of paisagem-amanhecer.webp (#afb6d3).
-  float aurora=passo(uMarcos.w-150.,uMarcos.w+250.,y);
-  vec3 manha=mix(vec3(.40,.38,.62),vec3(.83,.84,.92),passo(uMarcos.w,uMarcos.w+300.,y));
-  manha=mix(manha,vec3(.686,.714,.827),passo(uMarcos.w+300.,uMarcos.w+900.,y));
-  manha+=vec3(.02,.0,.03)*fita;
-  cor=mix(cor,manha,aurora);
+  // The last hour of the night: indigo and violet, dark enough for the northern lights (aurora.ts).
+  float ultima=passo(uMarcos.w-250.,uMarcos.w+350.,y);
+  vec3 fim=mix(vec3(.10,.09,.25),vec3(.045,.06,.15),passo(uMarcos.w+100.,uMarcos.w+900.,y));
+  fim+=vec3(.05,.03,.09)*fita;
+  cor=mix(cor,fim,ultima);
   cor+=(hash(gl_FragCoord.xy+fract(uTempo))-.5)/255.;
   gl_FragColor=vec4(cor,1.);
 }`;
@@ -78,44 +69,6 @@ void main(){
   cor=mix(cor,vec3(.16,.13,.36),passo(.5,0.,uv.y));
   gl_FragColor=vec4(cor*a,a);
 }`;
-
-interface Program {
-  gl: WebGLRenderingContext;
-  u: (name: string) => WebGLUniformLocation | null;
-}
-
-function createProgram(canvas: HTMLCanvasElement, frag: string, alpha: boolean): Program | null {
-  const gl = canvas.getContext("webgl", {
-    alpha,
-    premultipliedAlpha: true,
-    antialias: false,
-    depth: false,
-    stencil: false,
-    powerPreference: "low-power",
-  });
-  if (!gl) return null;
-  const program = gl.createProgram();
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERT],
-    [gl.FRAGMENT_SHADER, frag],
-  ] as const) {
-    const shader = gl.createShader(type);
-    if (!shader) return null;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return null;
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const position = gl.getAttribLocation(program, "p");
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  return { gl, u: (name) => gl.getUniformLocation(program, name) };
-}
 
 const pageTop = (selector: string, edge: "top" | "bottom") => {
   const el = document.querySelector<HTMLElement>(selector);
@@ -169,7 +122,7 @@ function startSky(sky: HTMLCanvasElement, mist: HTMLCanvasElement | null, still:
       pageTop("[data-ceu='abertura']", "bottom"),
       pageTop("[data-ceu='noite']", "top") - window.innerHeight * 0.25,
       pageTop("[data-ceu='noite']", "bottom"),
-      pageTop("[data-ceu='amanhecer']", "top"),
+      pageTop("[data-ceu='fim']", "top"),
     );
     if (mist && mistGl) {
       mist.width = Math.max(2, Math.round(mist.clientWidth / 5));

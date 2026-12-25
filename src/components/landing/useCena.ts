@@ -23,7 +23,7 @@ export function restingBox(el: HTMLElement) {
  * - [data-paralaxe="k"]: translateY of k × scrolled px, during the first screen (depth planes).
  * - [data-prog]: --p from 0 to 1 while it crosses the screen.
  * - [data-ler]: lights its words (.palavra) one by one (class "lida").
- * - [data-cab]: data-fase "noite" | "claro", from the sky behind the header.
+ * - [data-cab]: data-fase "entardecer" | "noite", from the sky behind the header.
  * - [data-entra]: gets "entrou" once, when it comes into view.
  * If scrolling runs slow (over 24 ms a frame on average), html gets .cena-leve: the header drops its
  * blur and the hero mist stops, the two costliest effects; the scene itself stays.
@@ -44,7 +44,6 @@ export function useCena(root: React.RefObject<HTMLElement | null>, still: boolea
       lit: -1,
     }));
     const header = page.querySelector<HTMLElement>("[data-cab]");
-    const dawn = page.querySelector<HTMLElement>("[data-ceu='amanhecer']");
     const night = page.querySelector<HTMLElement>("[data-ceu='noite']");
     const written = new Map<HTMLElement, Record<string, string>>();
     const write = (el: HTMLElement, name: string, value: string) => {
@@ -90,7 +89,6 @@ export function useCena(root: React.RefObject<HTMLElement | null>, still: boolea
       const quiet = still || reduce.matches;
       const progRects = progs.map((el) => el.getBoundingClientRect());
       const readRects = readings.map(({ el }) => el.getBoundingClientRect());
-      const dawnTop = dawn?.getBoundingClientRect().top ?? Infinity;
       const nightTop = night?.getBoundingClientRect().top ?? Infinity;
 
       const lifted = quiet ? 0 : Math.min(y, height * 1.2);
@@ -116,8 +114,7 @@ export function useCena(root: React.RefObject<HTMLElement | null>, still: boolea
         reading.words.forEach((word, k) => word.classList.toggle("lida", k < upTo));
       });
       if (header) {
-        const phase =
-          dawnTop < 70 ? "claro" : nightTop < 70 || y > height * 0.9 ? "noite" : "entardecer";
+        const phase = nightTop < 70 || y > height * 0.9 ? "noite" : "entardecer";
         if (header.dataset.fase !== phase) header.dataset.fase = phase;
       }
     };

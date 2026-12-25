@@ -236,10 +236,9 @@ select optgroup {
     #0b1230 16%,
     #06090f 30%,
     #06090f 78%,
-    #2a2f5e 84%,
-    #c6c9e0 90%,
-    #ecd8d2 97%,
-    #2b2c22 100%
+    #1a1c46 86%,
+    #0b1026 95%,
+    #0a0c0b 100%
   );
 }
 .cena :focus-visible {
@@ -311,7 +310,7 @@ select optgroup {
   transform: none;
 }
 
-/* Pills: coral for the main action, glass on the night, light on the dawn. */
+/* Pills: coral for the main action, glass for the others. */
 .cena-pilula {
   display: inline-flex;
   align-items: center;
@@ -343,14 +342,6 @@ select optgroup {
 }
 .cena-pilula--vidro:hover {
   background: rgb(255 255 255 / 0.13);
-}
-.cena-pilula--clara {
-  border: 1px solid rgb(26 33 80 / 0.25);
-  background: rgb(255 255 255 / 0.6);
-  color: #1a2150;
-}
-.cena-pilula--clara:hover {
-  background: rgb(255 255 255 / 0.85);
 }
 .cena-pilula--cab {
   min-height: 40px;
@@ -513,9 +504,6 @@ select optgroup {
 }
 .cena-cab[data-fase="noite"] {
   background: rgb(6 9 20 / 0.55);
-}
-.cena-cab[data-fase="claro"] {
-  background: rgb(26 33 80 / 0.72);
 }
 .cena-marca {
   display: flex;
@@ -1173,12 +1161,11 @@ select optgroup {
   left: auto;
 }
 
-/* ---- Dawn on the same hills: the invitation ---- */
+/* ---- The hour before dawn: the invitation and a sky to draw on ---- */
 .cena-final {
   position: relative;
   z-index: 1;
   padding-top: clamp(16rem, 34vh, 24rem);
-  color: #1a2150;
 }
 .cena-final__convite {
   max-width: 44rem;
@@ -1186,13 +1173,9 @@ select optgroup {
 }
 .cena-final__convite .cena-lead {
   margin-inline: auto;
-  color: #3d4470;
 }
 .cena-final__convite .cena-botoes {
   justify-content: center;
-}
-.cena-final .cena-acesa {
-  color: #b4472a;
 }
 .cena-final__no {
   display: block;
@@ -1202,24 +1185,207 @@ select optgroup {
 }
 .cena-final__lugar {
   position: relative;
-  aspect-ratio: 1493 / 640;
-  margin-top: -2vw;
+  display: flex;
+  flex-direction: column;
+  height: clamp(40rem, 100vh, 58rem);
+  margin-top: 4rem;
+  padding-top: 6.5rem;
+  overflow-x: clip;
 }
-.cena-final__ceu {
+/* Starts above its section, so the light also reaches the invitation. */
+.cena-aurora {
+  position: absolute;
+  inset: -22% 0 0;
+  z-index: -1;
+  width: 100%;
+  height: 122%;
+  pointer-events: none;
+}
+.cena-final__colinas {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+  min-height: 8rem;
+  object-fit: cover;
+  pointer-events: none;
+}
+.cena-final__chamada {
+  position: relative;
+  text-align: center;
+  text-shadow: 0 0 14px rgb(10 12 38 / 0.85);
+}
+.cena-final__chamada h3 {
+  margin: 0;
+  font-family: "Fraunces", Georgia, "Noto Serif", serif;
+  font-size: clamp(1.5rem, 1.1rem + 1.5vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.cena-final__chamada p {
+  min-height: 3.2em;
+  margin: 0.5rem auto 0;
+  max-width: 34rem;
+  color: #e6ebff;
+  text-wrap: balance;
+}
+.cena-final__toque {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  cursor: crosshair;
+  -webkit-tap-highlight-color: transparent;
+}
+.cena-final__toque[data-cheio] {
+  cursor: default;
+}
+.cena-final__acoes {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 1.5rem 0 2.5rem;
+}
+.cena-final__acoes [aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.cena-pilula--so-icone {
+  width: 44px;
+  padding: 0;
+}
+
+/* The constellation: stars and lines in fractions of the sky, so it follows its size. */
+.cena-mapa,
+.cena-mapa svg {
   position: absolute;
   inset: 0;
-  display: block;
   width: 100%;
   height: 100%;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 30%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 30%);
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
 }
-/* The footer stands on the morning grass (the photo's last row continues below it). */
+.cena-mapa line {
+  stroke: #dfe6ff;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  opacity: 0.75;
+  filter: drop-shadow(0 0 5px rgb(180 140 255 / 0.9));
+  animation: cena-mapa-linha 0.7s var(--cena-ease) backwards;
+}
+.cena-mapa__estrela {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 10px 2px rgb(201 214 255 / 0.95),
+    0 0 34px 8px rgb(94 168 255 / 0.45);
+  animation: cena-mapa-estrela 0.6s var(--cena-ease) backwards;
+}
+.cena-mapa__estrela--centro {
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  background: #fff3ea;
+  box-shadow:
+    0 0 14px 4px rgb(255 178 145 / 0.95),
+    0 0 48px 14px rgb(255 162 122 / 0.45);
+}
+.cena-mapa__nome {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow: 0 0 10px rgb(8 11 32 / 0.95);
+  transform: translateX(-50%);
+}
+.cena-mapa__nome[data-lado="direita"] {
+  left: 0;
+  transform: none;
+}
+.cena-mapa__nome[data-lado="esquerda"] {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+/* Before the first tap: the shape draws itself, faint, again and again. */
+.cena-mapa--esboco {
+  opacity: 0.5;
+}
+.cena-mapa--esboco line,
+.cena-mapa--esboco .cena-mapa__estrela {
+  animation-duration: 7s;
+  animation-delay: calc(var(--i) * 0.45s);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+.cena-mapa--esboco line {
+  animation-name: cena-esboco-linha;
+}
+.cena-mapa--esboco .cena-mapa__estrela {
+  animation-name: cena-esboco-estrela;
+}
+@keyframes cena-mapa-linha {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes cena-mapa-estrela {
+  from {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+@keyframes cena-esboco-linha {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0.75;
+  }
+  12%,
+  62% {
+    stroke-dashoffset: 0;
+    opacity: 0.75;
+  }
+  76%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes cena-esboco-estrela {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  8%,
+  62% {
+    opacity: 1;
+    transform: none;
+  }
+  76%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+/* The footer stands on the dark grass of the hills. */
 .cena-final__rodape {
+  position: relative;
   margin-top: -1px;
-  padding: 2.5rem 0 2rem;
-  background: linear-gradient(#404033, #2b2c22);
-  color: #f3f5ff;
+  padding: 2rem 0;
+  background: linear-gradient(#0c0e0a, #070807);
 }
 .cena-final__linha {
   display: flex;
@@ -1346,11 +1512,7 @@ select optgroup {
     justify-content: flex-start;
   }
   .cena-final__lugar {
-    aspect-ratio: 390 / 300;
-  }
-  .cena-final__ceu {
-    object-fit: cover;
-    object-position: 60% bottom;
+    height: clamp(36rem, 92svh, 46rem);
   }
 }
 
@@ -1389,7 +1551,9 @@ select optgroup {
   .cena-viajante {
     display: none;
   }
-  .cena .cena-lente__faixa {
+  .cena .cena-lente__faixa,
+  .cena .cena-mapa line,
+  .cena .cena-mapa__estrela {
     animation: none;
   }
 }
@@ -1403,7 +1567,9 @@ select optgroup {
 .cena-parada .cena-escape {
   display: none;
 }
-.cena-parada .cena-lente__faixa {
+.cena-parada .cena-lente__faixa,
+.cena-parada .cena-mapa line,
+.cena-parada .cena-mapa__estrela {
   animation: none;
 }
 
