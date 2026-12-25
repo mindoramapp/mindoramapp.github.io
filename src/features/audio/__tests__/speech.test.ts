@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSpeechPlayer, pickVoice } from "../speech";
+import { createSpeechPlayer } from "../speech";
+import { pickVoice } from "../voices";
 import { createFakeSpeech, voiceOf } from "./fakeSpeech";
 
 const LINES = ["Um.", "Dois.", "Três."].map((text, index) => ({ nodeId: `n${index}`, text }));

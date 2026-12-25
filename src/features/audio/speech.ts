@@ -7,11 +7,13 @@
 //   - speaking right after cancel() can be swallowed, so there is a short gap between them. The
 //     first play has neither cancel() nor a gap: iOS only allows speech started by the tap itself;
 //   - the voice list may arrive late and in parts (voiceschanged).
-// Only voices the browser reports as local are used: the others send the text to a server.
+// Voices that send the text to a server are only used when the person turns them on (voices.ts),
+// and a failure of theirs falls back to the device's own.
 import type { SummaryLine } from "./script";
+import { languageOf, pickVoice, voiceOffer, type VoiceOffer, type VoicePreference } from "./voices";
 
 export type SpeechStatus = "idle" | "playing" | "paused" | "finished" | "error";
-/** "other": Portuguese, but not Brazilian. "none": no local Portuguese voice (or no engine). */
+/** "other": Portuguese, but not Brazilian. "none": no Portuguese voice to use (or no engine). */
 export type VoiceStatus = "loading" | "ready" | "other" | "none";
 
 export interface SpeechState {
@@ -20,6 +22,12 @@ export interface SpeechState {
   /** Sentence being said, or where it will continue from. */
   index: number;
   rate: number;
+  preference: VoicePreference;
+  offer: VoiceOffer;
+  /** The voice in use sends the text to a server. */
+  online: boolean;
+  /** An online voice failed; the device's own is in its place. */
+  onlineFailed: boolean;
 }
 
 export interface SpeechEngine {
@@ -29,6 +37,7 @@ export interface SpeechEngine {
 }
 
 const GAP_AFTER_CANCEL = 150;
+const ONLINE_START_TIMEOUT = 6000;
 /** After this long without a usable voice, the panel stops saying it is still looking. */
 const VOICES_TIMEOUT = 2500;
 
@@ -39,28 +48,29 @@ export const browserSpeech = (): SpeechEngine | null =>
     ? { synth: window.speechSynthesis, Utterance: window.SpeechSynthesisUtterance }
     : null;
 
-/** Some Android versions report "pt_BR". */
-const languageOf = (voice: SpeechSynthesisVoice) => voice.lang.replace("_", "-").toLowerCase();
-
-export function pickVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  const local = voices.filter((voice) => voice.localService === true);
-  const best = (matches: (language: string) => boolean) => {
-    const found = local.filter((voice) => matches(languageOf(voice)));
-    return found.find((voice) => voice.default) ?? found[0];
-  };
-  return (
-    best((language) => language === "pt-br") ??
-    best((language) => language === "pt" || language.startsWith("pt-")) ??
-    null
-  );
-}
-
-export function createSpeechPlayer(engine: SpeechEngine | null, initialRate = 1) {
+export function createSpeechPlayer(
+  engine: SpeechEngine | null,
+  initialRate = 1,
+  initialPreference: VoicePreference = { gender: null, online: false },
+) {
   let state: SpeechState = {
     status: "idle",
     voice: engine ? "loading" : "none",
     index: 0,
     rate: initialRate,
+    preference: initialPreference,
+    offer: { female: false, male: false, online: false },
+    online: false,
+    onlineFailed: false,
+  };
+  // An online voice failed (no internet, usually): the device's own takes over until the person
+  // chooses again or the player is reopened.
+  const leaveOnline = (index: number) => {
+    silence();
+    voice = null;
+    set({ onlineFailed: true });
+    if (readVoices()) playFrom(index);
+    else set({ status: "error" });
   };
   let lines: SummaryLine[] = [];
   let isPresent: (line: SummaryLine) => boolean = () => true;
@@ -78,11 +88,14 @@ export function createSpeechPlayer(engine: SpeechEngine | null, initialRate = 1)
   };
 
   const readVoices = () => {
-    const found = engine ? pickVoice(engine.synth.getVoices()) : null;
+    const all = engine ? engine.synth.getVoices() : [];
+    const online = state.preference.online && !state.onlineFailed;
+    const found = pickVoice(all, { ...state.preference, online });
     // The list can blink empty while it is refreshed: a reading keeps the voice it has. If that
     // voice is really gone, the engine reports an error on the next sentence.
     if (!found && voice && (state.status === "playing" || state.status === "paused")) return voice;
     voice = found;
+    set({ offer: voiceOffer(all, online), online: voice?.localService === false });
     if (voice) set({ voice: languageOf(voice) === "pt-br" ? "ready" : "other" });
     // Chrome lists its online voices first and the local ones up to a second later, so a list
     // without a usable voice is only final after VOICES_TIMEOUT.
@@ -127,9 +140,19 @@ export function createSpeechPlayer(engine: SpeechEngine | null, initialRate = 1)
       current = null;
       // Another app or tab took the engine over: not a failure, it can go on from here.
       const interrupted = event.error === "interrupted" || event.error === "canceled";
+      if (!interrupted && event.error !== "not-allowed" && voice?.localService === false) {
+        return leaveOnline(index);
+      }
       set({ status: interrupted ? "paused" : "error" });
     };
     current = utterance;
+    // Without internet an online voice may neither start nor report an error.
+    if (voice.localService === false) {
+      const waiting = setTimeout(() => {
+        if (isMine() && current === utterance) leaveOnline(index);
+      }, ONLINE_START_TIMEOUT);
+      utterance.onstart = () => clearTimeout(waiting);
+    }
     engine.synth.speak(utterance);
   };
 
@@ -204,6 +227,15 @@ export function createSpeechPlayer(engine: SpeechEngine | null, initialRate = 1)
       if (state.status === "paused") return set({ index: next });
       silence();
       playFrom(next);
+    },
+    /** Another voice; a reading goes on with it from the start of the sentence. */
+    setPreference(preference: VoicePreference) {
+      const playing = state.status === "playing";
+      silence();
+      voice = null;
+      set({ preference, onlineFailed: false });
+      if (readVoices() && playing) playFrom(state.index);
+      else if (playing) set({ status: "paused" });
     },
     setRate(rate: number) {
       set({ rate });

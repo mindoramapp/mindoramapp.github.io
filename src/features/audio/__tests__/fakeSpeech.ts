@@ -9,6 +9,7 @@ class FakeUtterance {
   voice: SpeechSynthesisVoice | null = null;
   lang = "";
   rate = 1;
+  onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
   onerror: ((event: { error: string }) => void) | null = null;
   constructor(public text: string) {}

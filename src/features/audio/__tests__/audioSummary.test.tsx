@@ -243,4 +243,34 @@ describe("ouvir o resumo no editor", () => {
     // Focus stays in the player, away from the map's shortcuts.
     expect(document.activeElement).toBe(button("Fechar resumo em áudio"));
   });
+
+  it("escolhe mulher ou homem; o que o aparelho não tem fica desligado", async () => {
+    const maria = voiceOf("pt-BR", true, "Microsoft Maria");
+    const { listen } = openEditor([maria]);
+    await wait(2000);
+    const before = topics();
+    listen();
+    expect(button("Homem").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button("Homem"));
+    expect(button("Homem").getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(button("Mulher"));
+    expect(button("Mulher").getAttribute("aria-pressed")).toBe("true");
+    expect(within(player()).queryByRole("checkbox")).toBeNull();
+    fireEvent.click(button("Ouvir resumo"));
+    expect(speech.last().voice).toBe(maria);
+    expect(topics()).toBe(before);
+  });
+
+  it("a voz online só fala depois de ligada, com o aviso do envio do texto", async () => {
+    const google = voiceOf("pt-BR", false, "Google português do Brasil");
+    const { listen } = openEditor([google]);
+    listen();
+    await wait(3000);
+    expect(within(player()).getByText(/envia o texto do resumo/)).toBeTruthy();
+    fireEvent.click(within(player()).getByRole("checkbox"));
+    expect(within(player()).getByText(/é enviado ao serviço de voz/)).toBeTruthy();
+    expect(speech.spoken).toHaveLength(0);
+    fireEvent.click(button("Ouvir resumo"));
+    expect(speech.last().voice).toBe(google);
+  });
 });

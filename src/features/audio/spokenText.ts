@@ -3,7 +3,7 @@
 import { plainText } from "@/features/editor/richText";
 
 /** One utterance; browsers cut long ones short. */
-export const MAX_UTTERANCE = 200;
+export const MAX_UTTERANCE = 160;
 const MAX_SENTENCE = 160;
 /** Enough for the first sentence of any note, without scanning a pasted book. */
 const MAX_INPUT = 1000;
