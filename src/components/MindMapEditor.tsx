@@ -570,7 +570,7 @@ function EditorInner({
     };
     if (!saver.change({ nodes, edges })) {
       // Back to what the server has (or already on its way): no unsaved draft to keep.
-      if (!conflictRef.current) settleUnchanged(current, saver.savedKey(), saver.version());
+      if (!conflictRef.current) settleUnchanged(current, !saver.sending(), saver.version());
       return;
     }
     writeDraft(current, saver.version());
@@ -805,13 +805,19 @@ function EditorInner({
     };
   }, [openSearch]);
 
+  const arrangedView = useRef(`${mode}:${orientation}`);
   useEffect(() => {
+    // Switching the view is the person's choice and is saved; a new measure is not an edit.
+    const view = `${mode}:${orientation}`;
+    const switched = arrangedView.current !== view;
+    arrangedView.current = view;
     if (mode !== "tree") return;
     const laidOut = layoutVisible(nodesRef.current, edges, orientation);
+    if (!switched) saver.adopt({ nodes: nodesRef.current, edges }, laidOut);
     setNodes(laidOut.nodes);
     // Only when a handle actually changed; otherwise this effect would re-trigger itself.
     if (laidOut.edges.some((edge, index) => edge !== edges[index])) setEdges(laidOut.edges);
-  }, [mode, orientation, edges, nodeSizesKey, hiddenKey, setNodes, setEdges]);
+  }, [mode, orientation, edges, nodeSizesKey, hiddenKey, saver, setNodes, setEdges]);
 
   useEffect(() => {
     const centerHandler = () => fitView({ padding: 0.2, duration: 350 });

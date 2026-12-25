@@ -64,6 +64,8 @@ export function createMapSaver(
   let inFlightKey: string | null = null;
   let blocked = false;
   let unconfirmed: string[] = [];
+  // The saved content as the tree view rearranged it on this screen (see `adopt`).
+  let adoptedKey: string | null = null;
 
   const block = (latest: MindMap | null) => {
     blocked = true;
@@ -77,6 +79,7 @@ export function createMapSaver(
       if (result.status === "saved") {
         version = result.version;
         savedKey = job.key;
+        adoptedKey = null;
         unconfirmed = [];
         events.onSaved?.(version, job.key);
         return;
@@ -90,6 +93,7 @@ export function createMapSaver(
       if (latestKey === job.key) {
         version = latestVersion;
         savedKey = job.key;
+        adoptedKey = null;
         unconfirmed = [];
         events.onRemoteUpdate?.(latest);
         events.onSaved?.(version, job.key);
@@ -102,12 +106,17 @@ export function createMapSaver(
       version = latestVersion;
       if (latestKey !== savedKey) {
         savedKey = latestKey;
+        adoptedKey = null;
         unconfirmed = [];
         events.onSaved?.(version, latestKey);
       }
       events.onRemoteUpdate?.(latest);
     }
   };
+
+  /** The server holds this content, or the same with the tree view's own arrangement. */
+  const isSettled = (key: string) =>
+    unconfirmed.length === 0 && (key === savedKey || key === adoptedKey);
 
   const flush = async (): Promise<void> => {
     if (blocked || inFlightKey !== null || !pending) return;
@@ -143,8 +152,7 @@ export function createMapSaver(
       // Nothing to send only when the server is known to hold this content: it is what is being
       // sent now, or what was last confirmed with no unanswered save since (an unanswered save may
       // have left something else on the server, e.g. before an undo).
-      const settled =
-        inFlightKey !== null ? key === inFlightKey : key === savedKey && unconfirmed.length === 0;
+      const settled = inFlightKey !== null ? key === inFlightKey : isSettled(key);
       pending = settled ? null : { content, key };
       if (!blocked) {
         if (pending || inFlightKey !== null) events.onStatus?.("saving");
@@ -153,6 +161,21 @@ export function createMapSaver(
       return pending !== null;
     },
     flush,
+    /**
+     * The tree view rearranged `before` into `after` because balloons measured differently here
+     * (another font or device). That is not an edit: opening a map must not write it, or it would
+     * conflict with someone editing it elsewhere. The new positions go along with the next real
+     * edit. Refused (false) when `before` still has anything to save, so no edit is ever hidden.
+     */
+    adopt(before: MapContent, after: MapContent): boolean {
+      if (blocked || pending || inFlightKey !== null || !isSettled(mapContentKey(before)))
+        return false;
+      const key = mapContentKey(after);
+      adoptedKey = key === savedKey ? null : key;
+      return true;
+    },
+    /** A save is on its way to the server. */
+    sending: () => inFlightKey !== null,
     /** Server version the current edits are based on. */
     version: () => version,
     /** Content key the server is known to hold. */

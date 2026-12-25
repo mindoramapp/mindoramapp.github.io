@@ -185,10 +185,10 @@ function EditorPage() {
           navigate({ to: "/dashboard" });
           return;
         }
-        await loadMapFont(mapFontOf(loadedMap.nodes));
+        const { map: mapToOpen, restored, conflict } = withNewerDraft(loadedMap);
+        await loadMapFont(mapFontOf(mapToOpen.nodes));
 
         if (!cancelled) {
-          const { map: mapToOpen, restored, conflict } = withNewerDraft(loadedMap);
           if (restored)
             toast.info("Recuperamos alterações que ainda não tinham sido salvas no servidor.");
           setSavedContent(

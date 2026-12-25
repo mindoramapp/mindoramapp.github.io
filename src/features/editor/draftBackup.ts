@@ -88,18 +88,18 @@ export function settleDraft(ownerId: string, mapId: string, savedKey: string, ve
 }
 
 /**
- * The editor is showing content that needs no new save. If the server already holds it (a change
- * undone before the autosave), this tab's draft is of something the person gave up: without this
+ * The editor is showing content that needs no new save. If it is `settled` (a change undone
+ * before the autosave), this tab's draft is of something the person gave up: without this
  * it would come back on the next open. If it is still on its way, the draft becomes that content.
  * Another tab's draft is left alone.
  */
-export function settleUnchanged(map: MindMap, savedKey: string, version: number) {
+export function settleUnchanged(map: MindMap, settled: boolean, version: number) {
   const draft = readDraft(map.ownerId, map.id);
   if (!draft) return;
-  const key = mapContentKey(map);
-  if (key === savedKey && (draft.tabId === TAB_ID || mapContentKey(draft) === key))
+  const own = draft.tabId === TAB_ID;
+  if (settled && (own || mapContentKey(draft) === mapContentKey(map)))
     discardDraft(map.ownerId, map.id);
-  else if (key !== savedKey && draft.tabId === TAB_ID) writeDraft(map, version);
+  else if (!settled && own) writeDraft(map, version);
 }
 
 export interface DraftCheck {

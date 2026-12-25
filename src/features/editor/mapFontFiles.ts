@@ -17,7 +17,10 @@ export async function loadMapFont(id: MapFont) {
   const family = MAP_FONTS.find((font) => font.id === id)?.family;
   if (!family || typeof document === "undefined" || !document.fonts) return;
   await Promise.race([
-    document.fonts.load(`16px "${family}"`).catch(() => undefined),
+    // Both weights: the central idea is bold, and a late one would change its size again.
+    Promise.all(
+      [400, 700].map((weight) => document.fonts.load(`${weight} 16px "${family}"`)),
+    ).catch(() => undefined),
     new Promise((resolve) => setTimeout(resolve, MAX_WAIT)),
   ]);
 }

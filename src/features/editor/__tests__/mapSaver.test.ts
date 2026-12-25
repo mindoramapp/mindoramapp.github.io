@@ -251,4 +251,68 @@ describe("autosave com versão", () => {
     await tab.saver.flush();
     expect(tab.conflicts).toEqual([{ latest: null }]);
   });
+
+  describe("reorganização automática da Árvore (outra letra ou aparelho)", () => {
+    const moved = (map: MindMap, label?: string) => {
+      const base = label ? content(map, label) : map;
+      return {
+        nodes: base.nodes.map((node) => ({ ...node, position: { x: 77, y: 33 } })),
+        edges: base.edges,
+      };
+    };
+
+    it("só abrir o mapa não salva nem sobe a versão", async () => {
+      const map = await newMap();
+      const { saver, statuses } = openTab(map);
+      const before = rpcCalls();
+      expect(saver.adopt(map, moved(map))).toBe(true);
+      expect(saver.change(moved(map))).toBe(false);
+      await saver.flush();
+      expect(rpcCalls()).toBe(before);
+      expect(statuses.at(-1)).toBe("saved");
+      expect((await onServer(map.id)).version).toBe(map.version);
+    });
+
+    it("a edição seguinte é salva e leva as posições novas junto", async () => {
+      const map = await newMap();
+      const { saver } = openTab(map);
+      saver.adopt(map, moved(map));
+      expect(saver.change(moved(map, "Editado"))).toBe(true);
+      await saver.flush();
+      const saved = await onServer(map.id);
+      expect(saved.nodes[0].data.label).toBe("Editado");
+      expect(saved.nodes[0].position).toEqual({ x: 77, y: 33 });
+      // Undoing that edit is a change again, not "already saved".
+      expect(saver.change(moved(map))).toBe(true);
+      await saver.flush();
+      expect((await onServer(map.id)).nodes[0].data.label).toBe(map.nodes[0].data.label);
+    });
+
+    it("nunca esconde uma edição feita no mesmo instante", async () => {
+      const map = await newMap();
+      const { saver } = openTab(map);
+      // Edit not seen by the saver yet, then edit waiting to be sent.
+      expect(saver.adopt(content(map, "Editado"), moved(map, "Editado"))).toBe(false);
+      saver.change(content(map, "Editado"));
+      expect(saver.adopt(content(map, "Editado"), moved(map, "Editado"))).toBe(false);
+      expect(saver.change(moved(map, "Editado"))).toBe(true);
+      const sending = saver.flush();
+      expect(saver.adopt(moved(map, "Editado"), moved(map))).toBe(false);
+      await sending;
+      expect((await onServer(map.id)).nodes[0].data.label).toBe("Editado");
+    });
+
+    it("quem só abre não derruba a edição pendente de outra aba", async () => {
+      const map = await newMap();
+      const editing = openTab(map);
+      const viewing = openTab(map);
+      editing.saver.change(content(map, "Editado"));
+      viewing.saver.adopt(map, moved(map));
+      viewing.saver.change(moved(map));
+      await viewing.saver.flush();
+      await editing.saver.flush();
+      expect(editing.conflicts).toHaveLength(0);
+      expect((await onServer(map.id)).nodes[0].data.label).toBe("Editado");
+    });
+  });
 });

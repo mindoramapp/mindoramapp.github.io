@@ -90,22 +90,22 @@ describe("draftBackup", () => {
   it("a change undone before the autosave does not come back on the next open", () => {
     const server = map(3, "Salvo");
     writeDraft(map(3, "Desfeito"), 3);
-    settleUnchanged(server, mapContentKey(server), 3);
+    settleUnchanged(server, true, 3);
     expect(readDraft("u1", "m1")).toBeNull();
     expect(withNewerDraft(server)).toMatchObject({ restored: false, map: server });
   });
 
   it("back to content still being sent: the draft holds that content until confirmed", () => {
     writeDraft(map(3, "Desfeito"), 3);
-    settleUnchanged(map(3, "Enviando"), mapContentKey(map(3, "Salvo")), 3);
+    settleUnchanged(map(3, "Enviando"), false, 3);
     expect(readDraft("u1", "m1")?.nodes[0].data.label).toBe("Enviando");
   });
 
   it("showing the saved content does not drop another tab's draft", () => {
     const fromOtherTab = { ...map(3, "Outra aba"), baseVersion: 3, tabId: "outra" };
     window.localStorage.setItem("mindora-draft:u1:m1", JSON.stringify(fromOtherTab));
-    settleUnchanged(map(3, "Salvo"), mapContentKey(map(3, "Salvo")), 3);
-    settleUnchanged(map(3, "Enviando"), mapContentKey(map(3, "Salvo")), 3);
+    settleUnchanged(map(3, "Salvo"), true, 3);
+    settleUnchanged(map(3, "Enviando"), false, 3);
     expect(readDraft("u1", "m1")?.nodes[0].data.label).toBe("Outra aba");
   });
 
