@@ -17,6 +17,8 @@ export function createProgram(
   canvas: HTMLCanvasElement,
   frag: string,
   alpha: boolean,
+  /** Keeps what was drawn before, for a canvas that redraws only a part of itself. */
+  keep = false,
 ): Program | null {
   const gl = canvas.getContext("webgl", {
     alpha,
@@ -24,6 +26,7 @@ export function createProgram(
     antialias: false,
     depth: false,
     stencil: false,
+    preserveDrawingBuffer: keep,
     powerPreference: "low-power",
   });
   if (!gl) return null;
@@ -48,4 +51,38 @@ export function createProgram(
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
   return { gl, u: (name) => gl.getUniformLocation(program, name) };
+}
+
+/**
+ * Calls `step` every `gap()` ms, on a screen frame. It sleeps in between: asking for every frame
+ * just to skip most of them made the browser update the whole page 60 times a second.
+ */
+export function createPulse(gap: () => number, step: (now: number) => void) {
+  let timer = 0;
+  let frame = 0;
+  let running = false;
+  const next = () => {
+    // A little early, so the wait for the frame doesn't push it to the one after.
+    timer = window.setTimeout(() => {
+      frame = requestAnimationFrame((now) => {
+        if (!running) return;
+        step(now);
+        next();
+      });
+    }, gap() - 8);
+  };
+  const stop = () => {
+    running = false;
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+  };
+  return {
+    start() {
+      stop();
+      running = true;
+      next();
+    },
+    stop,
+    running: () => running,
+  };
 }

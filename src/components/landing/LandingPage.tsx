@@ -368,7 +368,7 @@ export function LandingPage() {
 
       <main id="top">
         {/* Dusk. Three planes: the living sky far away, the student in the middle, a mist in front. */}
-        <section className="cena-abertura" data-ceu="abertura">
+        <section className="cena-abertura" data-ceu="abertura" data-vivo>
           <div className="cena-retrato" data-cena-retrato data-paralaxe="0.18">
             <img
               src={retrato}

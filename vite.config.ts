@@ -31,12 +31,16 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ["react", "react-dom"],
-          router: ["@tanstack/react-router"],
-          supabase: ["@supabase/supabase-js"],
-          reactflow: ["reactflow"],
-          motion: ["framer-motion"],
+        // By folder, not by entry: with entries, React itself ended up inside the editor's chunk and
+        // every page had to download the editor's engine.
+        manualChunks: (id) => {
+          const name = id.split("node_modules/").pop() ?? "";
+          if (!id.includes("node_modules/")) return;
+          if (/^(react|react-dom|scheduler|use-sync-external-store|zustand)\//.test(name))
+            return "react";
+          if (name.startsWith("@tanstack/")) return "router";
+          if (name.startsWith("@supabase/")) return "supabase";
+          if (/^(reactflow|@reactflow|d3-[a-z]+|classcat)\//.test(name)) return "reactflow";
         },
       },
     },

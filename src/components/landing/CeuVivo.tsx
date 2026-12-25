@@ -5,7 +5,7 @@
 // A second, small canvas is the mist in front of the hero portrait.
 import { useEffect, useRef } from "react";
 import { restingBox } from "./useCena";
-import { COMMON, createProgram } from "./webgl";
+import { COMMON, createProgram, createPulse } from "./webgl";
 
 // uMarcos: hero bottom, night landscape top, night landscape bottom, top of the end (page px).
 // uNuvem: where the cloud leaves the glasses (page px).
@@ -83,7 +83,7 @@ const pageTop = (selector: string, edge: "top" | "bottom") => {
  */
 function startSky(sky: HTMLCanvasElement, mist: HTMLCanvasElement | null, still: boolean) {
   const root = document.documentElement;
-  const skyGl = createProgram(sky, SKY, false);
+  const skyGl = createProgram(sky, SKY, false, true);
   if (!skyGl) {
     root.classList.add("cena-sem-webgl");
     return () => root.classList.remove("cena-sem-webgl");
@@ -91,7 +91,6 @@ function startSky(sky: HTMLCanvasElement, mist: HTMLCanvasElement | null, still:
   root.classList.remove("cena-sem-webgl");
   const mistGl = mist ? createProgram(mist, MIST, true) : null;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let frame = 0;
   let last = 0;
   let time = 30;
   let scrolledAt = 0;
@@ -131,32 +130,47 @@ function startSky(sky: HTMLCanvasElement, mist: HTMLCanvasElement | null, still:
       mistGl.gl.uniform2f(mistGl.u("uTela"), mist.width, mist.height);
     }
   };
-  const draw = () => {
-    skyGl.gl.uniform1f(skyGl.u("uTempo"), time);
-    skyGl.gl.drawArrays(skyGl.gl.TRIANGLES, 0, 3);
-    if (mistGl) {
+  // The sky is as tall as the page, but only about a tenth of it is on screen. While it moves, just
+  // that band is redrawn; when a scroll starts, all of it, so no edge between old and new shows.
+  const draw = (everything = true) => {
+    const { gl, u } = skyGl;
+    const view = window.innerHeight;
+    if (everything) gl.disable(gl.SCISSOR_TEST);
+    else {
+      const scale = sky.height / Math.max(1, root.scrollHeight);
+      const top = Math.max(0, Math.floor((window.scrollY - view / 2) * scale));
+      const rows = Math.ceil(view * 2 * scale);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, sky.height - top - rows, sky.width, rows);
+    }
+    gl.uniform1f(u("uTempo"), time);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (mist && mistGl && (everything || mist.getBoundingClientRect().bottom > 0)) {
       mistGl.gl.uniform1f(mistGl.u("uTempo"), time);
       mistGl.gl.clear(mistGl.gl.COLOR_BUFFER_BIT);
       mistGl.gl.drawArrays(mistGl.gl.TRIANGLES, 0, 3);
     }
   };
-  const loop = (now: number) => {
-    frame = requestAnimationFrame(loop);
-    if (now - last < 64) return; // ~15 fps: the motion is slow
-    const step = Math.min((now - last) / 1000, 0.1);
-    last = now;
-    if (now - scrolledAt < 180) return; // still while the page scrolls
-    time += step;
-    draw();
-  };
+  // ~15 fps: the motion is slow.
+  const pulse = createPulse(
+    () => 64,
+    (now) => {
+      const step = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      if (now - scrolledAt < 180) return; // still while the page scrolls
+      time += step;
+      draw(false);
+    },
+  );
   const toggle = () => {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    if (!still && !document.hidden && !reduce.matches) frame = requestAnimationFrame(loop);
+    pulse.stop();
+    if (!still && !document.hidden && !reduce.matches) pulse.start();
     else draw();
   };
   const onScroll = () => {
-    scrolledAt = performance.now();
+    const now = performance.now();
+    if (pulse.running() && now - scrolledAt >= 180) draw();
+    scrolledAt = now;
   };
   const resize = new ResizeObserver(() => {
     measure();
@@ -169,7 +183,7 @@ function startSky(sky: HTMLCanvasElement, mist: HTMLCanvasElement | null, still:
   root.classList.add("cena-webgl");
   const lost = (event: Event) => {
     event.preventDefault();
-    cancelAnimationFrame(frame);
+    pulse.stop();
     root.classList.remove("cena-webgl");
     root.classList.add("cena-sem-webgl");
   };
@@ -178,7 +192,7 @@ function startSky(sky: HTMLCanvasElement, mist: HTMLCanvasElement | null, still:
   document.addEventListener("visibilitychange", toggle);
   reduce.addEventListener("change", toggle);
   return () => {
-    cancelAnimationFrame(frame);
+    pulse.stop();
     resize.disconnect();
     sky.removeEventListener("webglcontextlost", lost);
     window.removeEventListener("scroll", onScroll);

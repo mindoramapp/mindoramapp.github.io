@@ -1,7 +1,7 @@
 // Northern lights over the last hills of the landing, in Mindora's colors. Every star lit makes
 // them stronger and adds a color, the pointer bends them, and a new star sends a wave of light.
 // Soft by nature, so a small canvas is enough. Runs only on screen, in a visible tab.
-import { COMMON, createProgram } from "./webgl";
+import { COMMON, createProgram, createPulse } from "./webgl";
 
 const AURORA = `${COMMON}
 uniform vec2 uTela; uniform float uTempo; uniform float uForca; uniform vec2 uPonteiro; uniform vec3 uOnda;
@@ -64,7 +64,6 @@ export function startAurora(canvas: HTMLCanvasElement, still: boolean): Aurora |
     pointer: u("uPonteiro"),
     wave: u("uOnda"),
   };
-  let frame = 0;
   let last = 0;
   let time = 40;
   let onScreen = false;
@@ -81,11 +80,9 @@ export function startAurora(canvas: HTMLCanvasElement, still: boolean): Aurora |
     gl.uniform3f(where.wave, wave.x, wave.y, wave.age);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
-  const loop = (now: number) => {
-    frame = requestAnimationFrame(loop);
-    // ~24 fps, half of that when the page measured itself slow (see useCena).
-    const gap = document.documentElement.classList.contains("cena-leve") ? 80 : 40;
-    if (now - last < gap) return;
+  // ~20 fps, about half of that when the page measured itself slow (see useCena).
+  const gap = () => (document.documentElement.classList.contains("cena-leve") ? 80 : 48);
+  const pulse = createPulse(gap, (now) => {
     const step = Math.min((now - last) / 1000, 0.1);
     last = now;
     time += step;
@@ -93,11 +90,10 @@ export function startAurora(canvas: HTMLCanvasElement, still: boolean): Aurora |
     strength.now += (strength.to - strength.now) * Math.min(1, step * 2);
     pointer.now += (pointer.to - pointer.now) * Math.min(1, step * 3);
     draw();
-  };
+  });
   const toggle = () => {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    if (onScreen && !document.hidden && !quiet()) frame = requestAnimationFrame(loop);
+    pulse.stop();
+    if (onScreen && !document.hidden && !quiet()) pulse.start();
     else draw();
   };
   const seen = new IntersectionObserver(([entry]) => {
@@ -113,7 +109,7 @@ export function startAurora(canvas: HTMLCanvasElement, still: boolean): Aurora |
   });
   const lost = (event: Event) => {
     event.preventDefault();
-    cancelAnimationFrame(frame);
+    pulse.stop();
     canvas.hidden = true;
   };
   seen.observe(canvas);
@@ -137,7 +133,7 @@ export function startAurora(canvas: HTMLCanvasElement, still: boolean): Aurora |
       pointer.to = x === null ? 0 : 1;
     },
     stop() {
-      cancelAnimationFrame(frame);
+      pulse.stop();
       seen.disconnect();
       resize.disconnect();
       canvas.removeEventListener("webglcontextlost", lost);

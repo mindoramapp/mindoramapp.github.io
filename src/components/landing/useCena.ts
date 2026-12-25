@@ -25,6 +25,7 @@ export function restingBox(el: HTMLElement) {
  * - [data-ler]: lights its words (.palavra) one by one (class "lida").
  * - [data-cab]: data-fase "entardecer" | "noite", from the sky behind the header.
  * - [data-entra]: gets "entrou" once, when it comes into view.
+ * - [data-vivo]: gets "fora" while off screen, which pauses the animations inside it.
  * If scrolling runs slow (over 24 ms a frame on average), html gets .cena-leve: the header drops its
  * blur and the hero mist stops, the two costliest effects; the scene itself stays.
  */
@@ -63,6 +64,13 @@ export function useCena(root: React.RefObject<HTMLElement | null>, still: boolea
       { threshold: 0.2 },
     );
     page.querySelectorAll("[data-entra]").forEach((el) => reveal.observe(el));
+
+    const alive = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((entry) => entry.target.classList.toggle("fora", !entry.isIntersecting)),
+      { rootMargin: "100px" },
+    );
+    page.querySelectorAll("[data-vivo]").forEach((el) => alive.observe(el));
 
     // Frame times while scrolling: decide in 45 frames (or 1.5 s of scrolling).
     let before = 0;
@@ -130,6 +138,7 @@ export function useCena(root: React.RefObject<HTMLElement | null>, still: boolea
       cancelAnimationFrame(pending);
       resize.disconnect();
       reveal.disconnect();
+      alive.disconnect();
       window.removeEventListener("scroll", request);
       reduce.removeEventListener("change", request);
       document.documentElement.classList.remove("cena-leve");

@@ -449,6 +449,10 @@ select optgroup {
 .cena-linha__ponto {
   fill: #fff;
 }
+/* Off screen (see useCena): nobody sees these move, so they wait where they are. */
+.cena .fora * {
+  animation-play-state: paused !important;
+}
 .cena-viajante {
   position: absolute;
   top: 0;
@@ -460,25 +464,7 @@ select optgroup {
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 8px 3px rgb(255 190 160 / 0.8);
-  offset-rotate: 0deg;
   pointer-events: none;
-  animation: cena-viaja 36s linear infinite;
-}
-@keyframes cena-viaja {
-  from {
-    offset-distance: 0%;
-    opacity: 0;
-  }
-  4% {
-    opacity: 1;
-  }
-  96% {
-    opacity: 1;
-  }
-  to {
-    offset-distance: 100%;
-    opacity: 0;
-  }
 }
 
 /* ---- Header: floating, adapts to the sky behind it ---- */

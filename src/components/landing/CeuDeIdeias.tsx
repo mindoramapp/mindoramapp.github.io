@@ -111,6 +111,7 @@ export function CeuDeIdeias({
     <div
       ref={placeRef}
       className="cena-final__lugar"
+      data-vivo
       onPointerMove={(event) => {
         const box = event.currentTarget.getBoundingClientRect();
         aurora.current?.pointer((event.clientX - box.left) / box.width);

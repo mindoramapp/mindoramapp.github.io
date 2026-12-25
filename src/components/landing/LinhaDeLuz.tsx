@@ -35,6 +35,24 @@ const centerOf = (el: HTMLElement): Point => {
   return [r.left + r.width / 2, r.top + r.height / 2];
 };
 
+const TRAVEL_MS = 36_000;
+
+/**
+ * The way along the curve as plain moves. The browser hands these to the graphics card once;
+ * `offset-path` gives the same picture but recalculates the page on every frame.
+ */
+function travelFrames(path: SVGPathElement): Keyframe[] {
+  const length = path.getTotalLength();
+  const steps = Math.min(400, Math.max(50, Math.ceil(length / 25)));
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const at = i / steps;
+    const { x, y } = path.getPointAtLength(length * at);
+    // Fades in and out over the first and last 4% of the way.
+    const opacity = Math.min(1, at / 0.04, (1 - at) / 0.04);
+    return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`, opacity };
+  });
+}
+
 export function LinhaDeLuz({ still }: { still: boolean }) {
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -95,13 +113,14 @@ export function LinhaDeLuz({ still }: { still: boolean }) {
       // Small lights travelling along the line: each is its own layer, so the line never repaints.
       travellers.forEach((el) => el.remove());
       travellers = [];
-      if (!still && !reduce.matches) {
+      const path = svg.querySelector<SVGPathElement>(".cena-linha__nucleo");
+      if (path && !still && !reduce.matches) {
+        const frames = travelFrames(path);
         for (let i = 0; i < 5; i++) {
           const el = document.createElement("span");
           el.className = "cena-viajante";
-          el.style.offsetPath = `path("${d}")`;
-          el.style.animationDelay = `${-i * 7}s`;
           page.appendChild(el);
+          el.animate(frames, { duration: TRAVEL_MS, iterations: Infinity, delay: -i * 7000 });
           travellers.push(el);
         }
       }
