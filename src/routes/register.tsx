@@ -4,6 +4,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuth } from "@/store/auth";
 import { ArrowLeft, Brain, Eye, EyeOff, MailCheck } from "lucide-react";
 import { ResendConfirmation } from "@/components/ResendConfirmation";
+import { setLoginHandoff } from "@/lib/loginHandoff";
 import { PASSWORD_MIN_LENGTH, validatePasswordPolicy } from "@/lib/security";
 
 export const Route = createFileRoute("/register")({
@@ -23,7 +24,8 @@ function RegisterPage() {
   const [success, setSuccess] = useState("");
   const [debug, setDebug] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  // Set once the account exists but still needs the e-mail link: the form becomes "confira seu e-mail".
+  // Set once the signup was accepted without a session: the form becomes "confira seu e-mail". The
+  // e-mail may be new or already have an account; the screen is the same and true for both.
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   useEffect(() => {
@@ -95,21 +97,34 @@ function RegisterPage() {
               <MailCheck />
             </span>
             <h1 className="text-2xl font-bold">Confira seu e-mail</h1>
+            <p className="break-all text-sm font-medium">{sentTo}</p>
             <p className="text-sm text-muted-foreground">
-              Enviamos um link de confirmação para{" "}
-              <strong className="break-all text-foreground">{sentTo}</strong>. Abra o e-mail e
-              clique no link para ativar a conta. Depois é só entrar.
+              Se este e-mail ainda não tem uma conta confirmada, o link de confirmação chega em
+              alguns minutos. Abra o e-mail e clique no link para ativar a conta.
             </p>
+            <p className="text-sm text-muted-foreground">
+              Se já tem, entre com a sua senha ou recupere a senha.
+            </p>
+            <div className="space-y-2">
+              <Link
+                to="/login"
+                onClick={() => setLoginHandoff({ email: sentTo })}
+                className="inline-flex w-full items-center justify-center rounded-lg bg-[image:var(--gradient-hero)] py-2.5 font-medium text-primary-foreground"
+              >
+                Entrar
+              </Link>
+              <Link
+                to="/login"
+                onClick={() => setLoginHandoff({ email: sentTo, recovering: true })}
+                className="inline-flex w-full items-center justify-center rounded-lg border border-border py-2.5 text-sm font-medium transition-colors hover:bg-muted"
+              >
+                Recuperar senha
+              </Link>
+            </div>
             <p className="text-xs text-muted-foreground">
-              Não chegou em alguns minutos? Veja a pasta de spam ou peça de novo.
+              O link não chegou? Veja a pasta de spam ou peça de novo.
             </p>
-            <ResendConfirmation email={sentTo} />
-            <Link
-              to="/login"
-              className="inline-flex w-full items-center justify-center rounded-lg bg-[image:var(--gradient-hero)] py-2.5 font-medium text-primary-foreground"
-            >
-              Já confirmei, quero entrar
-            </Link>
+            <ResendConfirmation email={sentTo} justSent />
             <button
               type="button"
               onClick={() => setSentTo(null)}

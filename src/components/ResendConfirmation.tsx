@@ -7,13 +7,16 @@ const COOLDOWN_SECONDS = 60;
 
 export function ResendConfirmation({
   email,
+  justSent = false,
   className = "",
 }: {
   email: string;
+  /** A link was just requested (signup): start on the cooldown, or the first click is refused. */
+  justSent?: boolean;
   className?: string;
 }) {
   const resendConfirmation = useAuth((state) => state.resendConfirmation);
-  const [wait, setWait] = useState(0);
+  const [wait, setWait] = useState(justSent ? COOLDOWN_SECONDS : 0);
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -28,12 +31,7 @@ export function ResendConfirmation({
     setFeedback(null);
     const result = await resendConfirmation(email);
     setSending(false);
-    setFeedback({
-      ok: result.ok,
-      text: result.ok
-        ? "Enviamos de novo. Confira a caixa de entrada e o spam."
-        : result.error || "",
-    });
+    setFeedback({ ok: result.ok, text: (result.ok ? result.message : result.error) || "" });
     if (result.ok) setWait(COOLDOWN_SECONDS);
   };
 

@@ -10,6 +10,16 @@ describe("normalizeAuthError", () => {
 
   it("explains rate limits", () => {
     expect(normalizeAuthError("email rate limit exceeded")).toMatch(/Aguarde alguns minutos/);
+    expect(
+      normalizeAuthError("For security purposes, you can only request this after 42 seconds."),
+    ).toMatch(/Aguarde alguns minutos/);
+  });
+
+  it("says the e-mail could not be sent when the mail server fails", () => {
+    for (const kind of ["confirmation", "recovery"])
+      expect(normalizeAuthError(`Error sending ${kind} email`)).toMatch(
+        /Não foi possível enviar o e-mail agora/,
+      );
   });
 
   it("keeps the generic message for unknown errors", () => {

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useTheme } from "@/hooks/useTheme";
 import { EMAIL_NOT_CONFIRMED_ERROR, useAuth } from "@/store/auth";
+import { peekLoginHandoff, setLoginHandoff } from "@/lib/loginHandoff";
 import { ResendConfirmation } from "@/components/ResendConfirmation";
 import { ArrowLeft, Brain, LockKeyhole, Mail } from "lucide-react";
 
@@ -26,9 +27,9 @@ function LoginPage() {
     init,
   } = useAuth();
   // "Esqueci minha senha" swaps the form in place instead of opening another page.
-  const [recovering, setRecovering] = useState(false);
+  const [recovering, setRecovering] = useState(() => peekLoginHandoff()?.recovering ?? false);
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => peekLoginHandoff()?.email ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -38,6 +39,9 @@ function LoginPage() {
   useEffect(() => {
     void init();
   }, [init]);
+
+  // Used once: coming back to the login later starts empty.
+  useEffect(() => setLoginHandoff(null), []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -154,10 +158,14 @@ function LoginPage() {
           </div>
         )}
         <form onSubmit={submit} className="space-y-3">
-          <label className="text-xs text-muted-foreground flex items-center gap-2">
+          <label
+            htmlFor="login-email"
+            className="text-xs text-muted-foreground flex items-center gap-2"
+          >
             <Mail size={12} /> E-mail
           </label>
           <input
+            id="login-email"
             type="email"
             required
             value={email}

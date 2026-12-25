@@ -127,7 +127,16 @@ export const normalizeAuthError = (message?: string) => {
     return "A nova senha precisa ser diferente da atual.";
   }
 
-  if (normalizedMessage.includes("rate limit")) {
+  // "Error sending confirmation email" / "... recovery email": the mail server refused or failed.
+  if (normalizedMessage.includes("error sending")) {
+    return "Não foi possível enviar o e-mail agora. Confira o endereço e tente de novo em alguns minutos.";
+  }
+
+  // The second one is "For security purposes, you can only request this after N seconds."
+  if (
+    normalizedMessage.includes("rate limit") ||
+    normalizedMessage.includes("only request this after")
+  ) {
     return "Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.";
   }
 
@@ -354,6 +363,12 @@ export const useAuth = create<AuthState>((rawSet, get) => {
         },
       });
 
+      // Without a session, ok means "check your e-mail", never "account created": for an e-mail that
+      // already has an account, Supabase answers with a made-up user and sends nothing. That case is
+      // not told apart here, so the form can't be used to find out who has an account. (With e-mail
+      // confirmation off, Supabase says it openly; same answer.)
+      if (error && /user already registered/i.test(error.message)) return { ok: true };
+
       if (error) {
         return {
           ok: false,
@@ -380,10 +395,7 @@ export const useAuth = create<AuthState>((rawSet, get) => {
         void get().refreshProfile();
       }
 
-      return {
-        ok: true,
-        message: session ? "Conta criada com sucesso." : "Conta criada com sucesso.",
-      };
+      return { ok: true };
     },
     resendConfirmation: async (email) => {
       if (!supabase) {
@@ -411,9 +423,11 @@ export const useAuth = create<AuthState>((rawSet, get) => {
         };
       }
 
+      // Supabase also answers ok, sending nothing, when there is no confirmation pending.
       return {
         ok: true,
-        message: "Enviamos um novo link de confirmação para seu email.",
+        message:
+          "Pedido feito. Se ainda houver uma confirmação pendente para este e-mail, o link chega em alguns minutos. Confira também o spam.",
       };
     },
     requestPasswordReset: async (email) => {
