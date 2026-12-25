@@ -27,6 +27,8 @@ import {
   SlidersHorizontal,
   Plus,
   Minus,
+  Focus,
+  X,
 } from "lucide-react";
 import { ContextualTip } from "./ContextualTip";
 import {
@@ -93,7 +95,13 @@ import {
   type NodeBox,
   type ThemePresetId,
 } from "@/features/editor/themes";
-import { applyMapLayout, layoutTree, orientationOf, type MapLayout } from "@/lib/layout";
+import {
+  applyMapLayout,
+  handlesForSide,
+  layoutTree,
+  orientationOf,
+  type MapLayout,
+} from "@/lib/layout";
 import {
   collapsedAncestors,
   collapseState,
@@ -105,6 +113,30 @@ import {
 } from "@/features/editor/branches";
 import { BranchInfoContext, KeyHintContext } from "@/features/editor/branchContext";
 import { edgeLook, mapLook, nodeLook } from "@/features/editor/mapLook";
+import { directionOfKey, neighborTopic } from "@/features/editor/arrowKeys";
+import {
+  BRANCH_MIME,
+  branchOf,
+  branchToText,
+  cloneBranch,
+  copyBehindText,
+  lastCopy,
+  layOutBeside,
+  packBranch,
+  rememberCopy,
+  slideClear,
+  turnTo,
+  unpackBranch,
+  type Branch,
+} from "@/features/editor/branchCopy";
+import {
+  indentTopic,
+  insertEdge,
+  outdentTopic,
+  parentEdge,
+  shiftTopic,
+} from "@/features/editor/outline";
+import { OutlineView, type OutlineActions } from "@/features/editor/components/OutlineView";
 import { MapSearch } from "@/features/editor/components/MapSearch";
 import { plainText } from "@/features/editor/richText";
 import { fileToNodeImage, imageFromTransfer, NodeImageError } from "@/features/editor/nodeImage";
@@ -184,6 +216,10 @@ function layoutVisible(
   };
 }
 
+const Kbd = ({ children }: { children: React.ReactNode }) => (
+  <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">{children}</kbd>
+);
+
 function leaveTextField() {
   const active = document.activeElement as HTMLElement | null;
   if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) active.blur();
@@ -224,6 +260,8 @@ interface Props {
   onConflictResolved?: (resolution: ConflictResolution) => void;
   /** The audio summary player is open. */
   listening?: boolean;
+  /** The map shown as an indented list. */
+  list?: boolean;
   onStopListening?: () => void;
 }
 
@@ -350,12 +388,14 @@ function handleFacing(node: Node, other: Node): "left" | "right" | "top" | "bott
   return dy >= 0 ? "bottom" : "top";
 }
 
-function getTreeHandleIds(spawnSide: "left" | "right" | "top" | "bottom") {
-  if (spawnSide === "left") return { sourceHandle: "source-left", targetHandle: "target-right" };
-  if (spawnSide === "top") return { sourceHandle: "source-top", targetHandle: "target-bottom" };
-  if (spawnSide === "bottom") return { sourceHandle: "source-bottom", targetHandle: "target-top" };
-  return { sourceHandle: "source-right", targetHandle: "target-left" };
-}
+/** The same topics, with one of them open: what just went into a folded branch must show. */
+const unfolded = (nodes: Node<MindNodeData>[], id: string) =>
+  nodes.map((node) => {
+    if (node.id !== id || !node.data.collapsed) return node;
+    const data = { ...node.data };
+    delete data.collapsed;
+    return { ...node, data };
+  });
 
 function EditorInner({
   map,
@@ -374,6 +414,7 @@ function EditorInner({
   onRemoteUpdate,
   onConflictResolved,
   listening = false,
+  list = false,
   onStopListening = () => {},
 }: Props) {
   const isMobile = useIsMobile();
@@ -712,7 +753,7 @@ function EditorInner({
           (edge) => !idsToRemove.has(edge.source) && !idsToRemove.has(edge.target),
         ),
       );
-      setSelectedId(null);
+      setSelectedId((current) => (current && idsToRemove.has(current) ? null : current));
       if (idsToRemove.size > 1)
         toast(`${idsToRemove.size} balões excluídos. Desfazer traz de volta.`);
     },
@@ -789,6 +830,51 @@ function EditorInner({
     [setNodes],
   );
 
+  // One branch at a time: the rest of the map is only out of sight, nothing about it changes.
+  const [focusRequest, setFocusId] = useState<string | null>(null);
+  const focusBranch = useMemo(
+    () =>
+      focusRequest && nodes.some((node) => node.id === focusRequest)
+        ? getDescendantIds(focusRequest, edges)
+        : null,
+    [focusRequest, nodes, edges],
+  );
+  const focusId = focusBranch ? focusRequest : null;
+  const focusBranchRef = useRef(focusBranch);
+  focusBranchRef.current = focusBranch;
+  const hiddenIds = useMemo(() => {
+    if (!focusBranch) return collapse.hidden;
+    const hidden = new Set(collapse.hidden);
+    for (const node of nodes) if (!focusBranch.has(node.id)) hidden.add(node.id);
+    return hidden;
+  }, [focusBranch, collapse, nodes]);
+
+  const focusOn = useCallback(
+    (id: string) => {
+      if (isRootId(id)) return;
+      revealNode(id);
+      setNodes((current) => unfolded(current, id));
+      setSelectedEdgeId(null);
+      setSelectedId(id);
+      setFocusId(id);
+    },
+    [revealNode, setNodes],
+  );
+  const wasFocused = useRef<string | null>(null);
+  useEffect(() => {
+    if (wasFocused.current === focusId) return;
+    wasFocused.current = focusId;
+    const timer = window.setTimeout(
+      () => fitView({ padding: 0.2, maxZoom: 1.1, duration: 350 }),
+      80,
+    );
+    return () => window.clearTimeout(timer);
+  }, [focusId, fitView]);
+  // The audio summary goes through the whole map.
+  useEffect(() => {
+    if (listening) setFocusId(null);
+  }, [listening]);
+
   const setCollapsed = useCallback(
     (id: string, collapsed: boolean) => {
       if (!collapse.info.get(id)?.children) return;
@@ -841,6 +927,7 @@ function EditorInner({
   const goToNode = useCallback(
     (id: string) => {
       revealNode(id);
+      if (focusBranchRef.current && !focusBranchRef.current.has(id)) setFocusId(null);
       setSelectedEdgeId(null);
       setSelectedId(id);
       // After the branch opens and the tree settles, frame the topic without zooming out.
@@ -899,6 +986,37 @@ function EditorInner({
     if (laidOut.edges.some((edge, index) => edge !== edges[index])) setEdges(laidOut.edges);
   }, [mode, orientation, edges, nodeSizesKey, hiddenKey, saver, setNodes, setEdges]);
 
+  const bringIntoView = useCallback(
+    (id: string) => {
+      const node = nodesRef.current.find((item) => item.id === id);
+      const canvas = canvasRef.current;
+      if (!node || !canvas) return;
+      const box = { ...node.position, width: node.width ?? 160, height: node.height ?? 40 };
+      const screen = { width: canvas.clientWidth, height: canvas.clientHeight };
+      const camera = cameraFor(box, getFlowViewport(), screen, isMobile ? 0.9 : 0);
+      if (camera) setFlowViewport(camera, { duration: 250 });
+    },
+    [getFlowViewport, setFlowViewport, isMobile],
+  );
+
+  /** Selects a topic as a click would, outline included. */
+  const selectTopic = useCallback(
+    (id: string) => {
+      setSelectedEdgeId(null);
+      setSelectedId(id);
+      setNodes((current) =>
+        current.some((node) => Boolean(node.selected) !== (node.id === id))
+          ? current.map((node) =>
+              Boolean(node.selected) === (node.id === id)
+                ? node
+                : { ...node, selected: node.id === id },
+            )
+          : current,
+      );
+    },
+    [setNodes],
+  );
+
   // The camera follows whatever is being written: a new balloon may be born past the edge of the
   // screen, and on a phone the overview is too small to read.
   useEffect(() => {
@@ -907,22 +1025,14 @@ function EditorInner({
       const { id } = (event as CustomEvent<{ id: string }>).detail;
       clearTimeout(timer);
       // Once it is measured and the tree has settled.
-      timer = window.setTimeout(() => {
-        const node = nodesRef.current.find((item) => item.id === id);
-        const canvas = canvasRef.current;
-        if (!node || !canvas) return;
-        const box = { ...node.position, width: node.width ?? 160, height: node.height ?? 40 };
-        const screen = { width: canvas.clientWidth, height: canvas.clientHeight };
-        const camera = cameraFor(box, getFlowViewport(), screen, isMobile ? 0.9 : 0);
-        if (camera) setFlowViewport(camera, { duration: 250 });
-      }, 120);
+      timer = window.setTimeout(() => bringIntoView(id), 120);
     };
     window.addEventListener(START_EDIT_EVENT, follow);
     return () => {
       clearTimeout(timer);
       window.removeEventListener(START_EDIT_EVENT, follow);
     };
-  }, [getFlowViewport, setFlowViewport, isMobile]);
+  }, [bringIntoView]);
 
   // Typing past the edge makes the browser scroll the canvas itself, which drags the zoom buttons
   // off screen and never scrolls back. Only the camera moves the map.
@@ -963,7 +1073,18 @@ function EditorInner({
   useEffect(() => {
     const exportHandler = (event: Event) => {
       const { format } = (event as CustomEvent<{ format: ExportFormat }>).detail;
-      exportMap(format, map, nodes, edges)
+      // A picture is taken from the screen: the whole map, with nothing chosen or faded.
+      const picture = format === "png" || format === "svg";
+      if (picture) {
+        setFocusId(null);
+        setSelectedId(null);
+        setSelectedEdgeId(null);
+        setNodes((current) =>
+          current.map((node) => (node.selected ? { ...node, selected: false } : node)),
+        );
+      }
+      new Promise((resolve) => window.setTimeout(resolve, picture ? 450 : 0))
+        .then(() => exportMap(format, map, nodes, edges))
         .then(() => toast.success("Mapa exportado."))
         .catch((error) => {
           console.error("Falha ao exportar mapa", error);
@@ -972,7 +1093,7 @@ function EditorInner({
     };
     window.addEventListener("mm-export", exportHandler);
     return () => window.removeEventListener("mm-export", exportHandler);
-  }, [map, nodes, edges]);
+  }, [map, nodes, edges, setNodes]);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -1049,7 +1170,7 @@ function EditorInner({
           : Boolean(connectedSet && !connectedSet.has(node.id));
         return {
           ...node,
-          hidden: collapse.hidden.has(node.id),
+          hidden: hiddenIds.has(node.id),
           className: look.className,
           style: {
             ...node.style,
@@ -1059,7 +1180,7 @@ function EditorInner({
           },
         };
       }),
-    [nodes, connectedSet, searchMatchSet, collapse, preset, branches, nodeStyle, canvas, dimNode],
+    [nodes, connectedSet, searchMatchSet, hiddenIds, preset, branches, nodeStyle, canvas, dimNode],
   );
 
   const styledEdges = useMemo(
@@ -1070,7 +1191,7 @@ function EditorInner({
         const { kind, ...look } = edgeLook(edge, { preset, edgeShape }, branches.get(edge.target));
         return {
           ...edge,
-          hidden: collapse.hidden.has(edge.source) || collapse.hidden.has(edge.target),
+          hidden: hiddenIds.has(edge.source) || hiddenIds.has(edge.target),
           ...look,
           animated: kind === "graph" && Boolean(involved) && !liteMode,
           style: {
@@ -1092,7 +1213,7 @@ function EditorInner({
       selectedId,
       selectedEdgeId,
       searchMatchSet,
-      collapse,
+      hiddenIds,
       liteMode,
       preset,
       branches,
@@ -1302,6 +1423,8 @@ function EditorInner({
     ) => {
       const parent = nodes.find((node) => node.id === parentId);
       if (!parent) return;
+      // Beside the focused branch it would be born out of sight.
+      if (parentId === focusId) sibling = false;
       if (!fitsLimit(maxNodes, nodes.length)) {
         reportActionError(new PlanLimitError("max_nodes_per_map"), "");
         return;
@@ -1353,7 +1476,7 @@ function EditorInner({
         new Set<string>([targetParent]),
         resolvedSpawnSide,
       );
-      const handleIds = getTreeHandleIds(resolvedSpawnSide);
+      const handleIds = handlesForSide(resolvedSpawnSide);
 
       const newNode: Node<MindNodeData> = {
         id,
@@ -1391,7 +1514,7 @@ function EditorInner({
       // A fresh node opens ready for typing; nodes created with a label (e.g. a linked map) don't.
       if (!nodeData?.label) requestNodeEdit(id);
     },
-    [nodes, edges, orientation, mapLayout, map.mode, setNodes, setEdges, maxNodes],
+    [nodes, edges, orientation, mapLayout, map.mode, setNodes, setEdges, maxNodes, focusId],
   );
 
   const onNodeClick: NodeMouseHandler = useCallback(
@@ -1443,6 +1566,157 @@ function EditorInner({
     return () => window.removeEventListener("mm-node-add-child", handler);
   }, [addChild]);
 
+  /** Room for `count` more topics in the plan; says so when there isn't. */
+  const hasRoom = useCallback(
+    (count: number) => {
+      if (fitsLimit(maxNodes, nodesRef.current.length, count)) return true;
+      reportActionError(new PlanLimitError("max_nodes_per_map"), "");
+      return false;
+    },
+    [maxNodes],
+  );
+
+  const topicsOnScreen = useCallback((except?: ReadonlySet<string>) => {
+    const { hidden } = collapseState(nodesRef.current, edgesRef.current);
+    return nodesRef.current.filter((node) => !hidden.has(node.id) && !except?.has(node.id));
+  }, []);
+
+  /** Where topics hung on `parent` go in a free map: with its other children, covering nothing.
+   *  `edges` has their lines, the first one to the parent. */
+  const placeUnder = useCallback(
+    (parent: Node<MindNodeData>, topics: Node<MindNodeData>[], lines: Edge[]) => {
+      const moving = new Set(topics.map((node) => node.id));
+      const others = topicsOnScreen(moving);
+      const side = lines[0].data?.treeSide;
+      const beside = new Set(
+        edgesRef.current
+          .filter(
+            (edge) =>
+              edge.source === parent.id &&
+              edge.data?.kind !== "graph" &&
+              edge.data?.treeSide === side,
+          )
+          .map((edge) => edge.target),
+      );
+      const siblings = others.filter((node) => beside.has(node.id));
+      const block = layOutBeside(parent, topics, lines, siblings, orientation);
+      return slideClear(block, others, orientation);
+    },
+    [topicsOnScreen, orientation],
+  );
+
+  /** Adds new topics under `parentId`, where they don't cover anything. `branch.nodes[0]` hangs
+   *  on it, right after `afterId` (or after the last child). */
+  const addBranch = useCallback(
+    (parentId: string, branch: Branch, options: { duplicateOf?: string; notice: string }) => {
+      const parent = nodesRef.current.find((node) => node.id === parentId);
+      if (!parent || !hasRoom(branch.nodes.length)) return;
+      const [top] = branch.nodes;
+      const original = options.duplicateOf && parentEdge(edgesRef.current, options.duplicateOf);
+      const side = defaultChildSide(parentId, nodesRef.current, edgesRef.current, mapLayout);
+      const line: Edge = {
+        ...(original || { ...handlesForSide(side), data: { kind: "tree", treeSide: side } }),
+        id: `e-${parentId}-${top.id}`,
+        source: parentId,
+        target: top.id,
+        selected: false,
+      };
+      // A repeated branch keeps its shape; one from elsewhere grows the way its new parent does.
+      const inner = original ? branch.edges : turnTo(branch.edges, side);
+      const placed = original
+        ? slideClear(branch.nodes, topicsOnScreen(), orientation)
+        : placeUnder(parent, branch.nodes, [line, ...inner]);
+      setNodes((current) => [...unfolded(current, parentId), ...placed]);
+      setEdges((current) => [
+        ...(options.duplicateOf
+          ? insertEdge(current, line, options.duplicateOf)
+          : [...current, line]),
+        ...inner,
+      ]);
+      selectTopic(top.id);
+      toast.success(options.notice);
+      window.setTimeout(() => bringIntoView(top.id), 350);
+    },
+    [
+      hasRoom,
+      topicsOnScreen,
+      placeUnder,
+      mapLayout,
+      orientation,
+      setNodes,
+      setEdges,
+      selectTopic,
+      bringIntoView,
+    ],
+  );
+
+  const duplicateBranch = useCallback(
+    (id: string) => {
+      const line = parentEdge(edgesRef.current, id);
+      const branch = branchOf(id, nodesRef.current, edgesRef.current);
+      if (!branch) return;
+      if (!line) {
+        toast.info("A ideia central não pode ser duplicada. Escolha um ramo.");
+        return;
+      }
+      const total = branch.nodes.length;
+      addBranch(line.source, cloneBranch(branch), {
+        duplicateOf: id,
+        notice: total === 1 ? "Tópico duplicado." : `Ramo duplicado: ${total} tópicos.`,
+      });
+    },
+    [addBranch],
+  );
+
+  const pastePacked = useCallback(
+    (parentId: string, packed: string | null) => {
+      const branch = packed ? unpackBranch(packed) : null;
+      if (!branch) return false;
+      const total = branch.nodes.length;
+      addBranch(parentId, cloneBranch(branch), {
+        notice: total === 1 ? "1 tópico colado." : `Ramo colado: ${total} tópicos. Ctrl+Z desfaz.`,
+      });
+      return true;
+    },
+    [addBranch],
+  );
+
+  /** Keeps the branch for pasting; `null` when there is nothing to copy. */
+  const copyBranch = useCallback((id: string) => {
+    const branch = branchOf(id, nodesRef.current, edgesRef.current);
+    if (!branch) return null;
+    const text = branchToText(branch);
+    const packed = packBranch(mapRef.current, branch);
+    rememberCopy(text, packed);
+    return { text, packed, total: branch.nodes.length };
+  }, []);
+
+  useEffect(() => {
+    const onCopy = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.("input, textarea, [contenteditable='true']")) return;
+      if (keyIsForInterface(target) && !target?.closest("[data-row]")) return;
+      // Text marked on the screen (a note, the help) is what the person wants to copy.
+      if (!selectedId || !event.clipboardData || window.getSelection()?.toString()) return;
+      const cut = event.type === "cut";
+      if (cut && isRootId(selectedId)) return;
+      const copy = copyBranch(selectedId);
+      if (!copy) return;
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", copy.text);
+      event.clipboardData.setData(BRANCH_MIME, copy.packed);
+      const what = copy.total === 1 ? "Tópico" : "Ramo";
+      if (cut) deleteBranch(selectedId);
+      toast.success(`${what} ${cut ? "recortado" : "copiado"}. Ctrl+V cola em outro tópico.`);
+    };
+    window.addEventListener("copy", onCopy);
+    window.addEventListener("cut", onCopy);
+    return () => {
+      window.removeEventListener("copy", onCopy);
+      window.removeEventListener("cut", onCopy);
+    };
+  }, [selectedId, copyBranch, deleteBranch]);
+
   // Pictures on topics: picked from a file, pasted (Ctrl+V) or dropped onto a topic.
   const imageInputRef = useRef<HTMLInputElement>(null);
   const imageTargetRef = useRef<string | null>(null);
@@ -1487,8 +1761,38 @@ function EditorInner({
           | "create-linked-map"
           | "toggle-collapse"
           | "pick-image"
+          | "focus"
+          | "duplicate"
+          | "copy"
+          | "paste"
           | "delete";
       };
+
+      if (action === "focus") {
+        focusOn(id);
+        return;
+      }
+
+      if (action === "duplicate") {
+        duplicateBranch(id);
+        return;
+      }
+
+      if (action === "copy") {
+        const copy = copyBranch(id);
+        if (!copy) return;
+        // Also as text, for other programs. Without permission, pasting here still works.
+        void navigator.clipboard?.writeText(copy.text).catch(() => undefined);
+        toast.success(
+          `${copy.total === 1 ? "Tópico" : "Ramo"} copiado. Abra o menu de outro tópico e escolha “Colar ramo aqui”.`,
+        );
+        return;
+      }
+
+      if (action === "paste") {
+        pastePacked(id, lastCopy());
+        return;
+      }
 
       if (action === "pick-image") {
         setSelectedId(id);
@@ -1591,6 +1895,10 @@ function EditorInner({
     return () => window.removeEventListener("mm-node-action", handler);
   }, [
     openNotes,
+    focusOn,
+    duplicateBranch,
+    copyBranch,
+    pastePacked,
     addChild,
     edges,
     map.folderId,
@@ -1615,6 +1923,10 @@ function EditorInner({
       if (!undoing && (event.target as Element | null)?.closest?.("[data-own-keys]")) return;
       if (!undoing && keyIsForInterface(event.target)) return;
 
+      if (event.key === "Escape" && focusId && !connectMode) {
+        setFocusId(null);
+        return;
+      }
       if (event.key === "Escape") {
         setConnectMode(false);
         setPendingSource(null);
@@ -1630,6 +1942,32 @@ function EditorInner({
           else undo();
           return;
         }
+        if (key === "d" && selectedId) {
+          event.preventDefault();
+          duplicateBranch(selectedId);
+          return;
+        }
+      }
+
+      // The list has its own keys; here they would change the map behind it.
+      if (list) return;
+
+      const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+      const direction = plain ? directionOfKey(event.key) : null;
+      if (direction) {
+        event.preventDefault();
+        const onScreen = nodesRef.current.filter((node) => !hiddenIds.has(node.id));
+        const start = focusId ?? onScreen.find((node) => node.data.isRoot)?.id;
+        const next =
+          selectedId && !hiddenIds.has(selectedId)
+            ? neighborTopic(selectedId, direction, onScreen, edgesRef.current)
+            : start;
+        if (!next) return;
+        // A field or a balloon clicked before would keep its own focus ring.
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        selectTopic(next);
+        bringIntoView(next);
+        return;
       }
 
       if (!selectedId) {
@@ -1643,6 +1981,10 @@ function EditorInner({
       if (event.key === "F2") {
         event.preventDefault();
         requestNodeEdit(selectedId);
+      } else if (plain && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        if (focusId === selectedId) setFocusId(null);
+        else focusOn(selectedId);
       } else if (event.key === "-" && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
         setCollapsed(selectedId, true);
@@ -1674,45 +2016,29 @@ function EditorInner({
     setNodes,
     setEdges,
     setConnectMode,
+    connectMode,
     undo,
     redo,
+    list,
+    focusId,
+    focusOn,
+    hiddenIds,
+    duplicateBranch,
+    selectTopic,
+    bringIntoView,
   ]);
 
-  // Pasting a list (from notes, a document or ChatGPT) onto the map turns each line into a
-  // topic under the selected one; indentation makes sub-topics. One undo removes it all.
-  useEffect(() => {
-    const onPaste = (event: ClipboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, [contenteditable='true']")) return;
-      const current = nodesRef.current;
-      const pastedImage = imageFromTransfer(event.clipboardData);
-      if (pastedImage) {
-        // A copied picture goes on the selected topic, or on the central idea.
-        const targetId =
-          (selectedId && current.some((node) => node.id === selectedId) && selectedId) ||
-          current.find((node) => node.data.isRoot)?.id;
-        if (!targetId) return;
-        event.preventDefault();
-        void attachImage(targetId, pastedImage);
-        return;
-      }
-      const text = event.clipboardData?.getData("text/plain") ?? "";
+  // A list (from notes, a document or ChatGPT) turns each line into a topic under the given one;
+  // indentation makes sub-topics. One undo removes it all.
+  const pasteOutline = useCallback(
+    (parentId: string, text: string) => {
       const items = parseOutline(text);
-      if (!items.length) return;
-      const parentId =
-        (selectedId && current.some((node) => node.id === selectedId) && selectedId) ||
-        current.find((node) => node.data.isRoot)?.id;
-      const parent = current.find((node) => node.id === parentId);
-      if (!parent) return;
-      event.preventDefault();
+      const parent = nodesRef.current.find((node) => node.id === parentId);
+      if (!items.length || !parent) return false;
       const total = countOutline(items);
-      if (!fitsLimit(maxNodes, current.length, total)) {
-        reportActionError(new PlanLimitError("max_nodes_per_map"), "");
-        return;
-      }
+      if (!hasRoom(total)) return true;
 
-      const side = defaultChildSide(parent.id, current, edgesRef.current, mapLayout);
-      const handles = getTreeHandleIds(side);
+      const side = defaultChildSide(parentId, nodesRef.current, edgesRef.current, mapLayout);
       const kind = map.mode === "project" ? "checklist" : "text";
       const newNodes: Node<MindNodeData>[] = [];
       const newEdges: Edge[] = [];
@@ -1730,78 +2056,132 @@ function EditorInner({
             id: `e-${parentNodeId}-${id}`,
             source: parentNodeId,
             target: id,
-            sourceHandle: handles.sourceHandle,
-            targetHandle: handles.targetHandle,
+            ...handlesForSide(side),
             data: { kind: "tree", treeSide: side },
           });
           add(item.children, id);
         }
       };
-      add(items, parent.id);
+      add(items, parentId);
 
-      // Lay the pasted block out as a small tree next to its parent, then slide it along the
-      // cross axis past any topic already there (free maps keep these positions; tree maps are
-      // re-laid out right after anyway).
-      const block = layoutTree([parent, ...newNodes], newEdges, orientation).nodes;
-      const laidParent = block.find((node) => node.id === parent.id) ?? parent;
-      const dx = parent.position.x - laidParent.position.x;
-      const dy = parent.position.y - laidParent.position.y;
-      let placed = block
-        .filter((node) => node.id !== parent.id)
-        .map((node) => ({
-          ...node,
-          position: { x: node.position.x + dx, y: node.position.y + dy },
-        }));
-      const { hidden } = collapseState(current, edgesRef.current);
-      const others = current.filter((node) => node.id !== parent.id && !hidden.has(node.id));
-      const overlaps = () =>
-        placed.some((mine) =>
-          others.some(
-            (other) =>
-              mine.position.x < other.position.x + (other.width ?? 180) + 16 &&
-              other.position.x < mine.position.x + 180 + 16 &&
-              mine.position.y < other.position.y + (other.height ?? 44) + 12 &&
-              other.position.y < mine.position.y + 44 + 12,
-          ),
-        );
-      for (let step = 0; step < 200 && overlaps(); step++) {
-        placed = placed.map((node) => ({
-          ...node,
-          position:
-            orientation === "vertical"
-              ? { x: node.position.x + 60, y: node.position.y }
-              : { x: node.position.x, y: node.position.y + 30 },
-        }));
-      }
-      newNodes.splice(0, newNodes.length, ...placed);
-
-      setNodes((nodesNow) => [
-        ...nodesNow.map((node) => {
-          if (node.id !== parent.id || !node.data.collapsed) return node;
-          const data = { ...node.data };
-          delete data.collapsed;
-          return { ...node, data };
-        }),
-        ...newNodes,
-      ]);
-      setEdges((edgesNow) => [...edgesNow, ...newEdges]);
-      setSelectedId(newNodes[0].id);
+      // Free maps keep these positions; tree maps are laid out again right after anyway.
+      const placed = placeUnder(parent, newNodes, newEdges);
+      setNodes((current) => [...unfolded(current, parentId), ...placed]);
+      setEdges((current) => [...current, ...newEdges]);
+      selectTopic(newNodes[0].id);
       toast.success(total === 1 ? "1 tópico colado." : `${total} tópicos colados. Ctrl+Z desfaz.`);
       // Pasted branches may be born past the edges; show them once the tree settles.
       window.setTimeout(() => fitView({ padding: 0.2, maxZoom: 1.1, duration: 350 }), 350);
+      return true;
+    },
+    [hasRoom, placeUnder, mapLayout, map.mode, setNodes, setEdges, selectTopic, fitView],
+  );
+
+  // Ctrl+V on the map: a picture, a branch copied in Mindora, or a list.
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable='true']")) return;
+      const current = nodesRef.current;
+      const pastedImage = imageFromTransfer(event.clipboardData);
+      if (pastedImage) {
+        // A copied picture goes on the selected topic, or on the central idea.
+        const targetId =
+          (selectedId && current.some((node) => node.id === selectedId) && selectedId) ||
+          current.find((node) => node.data.isRoot)?.id;
+        if (!targetId) return;
+        event.preventDefault();
+        void attachImage(targetId, pastedImage);
+        return;
+      }
+      const parentId =
+        (selectedId && current.some((node) => node.id === selectedId) && selectedId) ||
+        focusId ||
+        current.find((node) => node.data.isRoot)?.id;
+      if (!parentId) return;
+      const text = event.clipboardData?.getData("text/plain") ?? "";
+      const packed = event.clipboardData?.getData(BRANCH_MIME) || copyBehindText(text);
+      if (pastePacked(parentId, packed) || pasteOutline(parentId, text)) event.preventDefault();
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
+  }, [selectedId, focusId, attachImage, pastePacked, pasteOutline]);
+
+  // The list changes the same topics and lines as the map.
+  const outlineActions = useMemo<OutlineActions>(() => {
+    /** Free maps don't arrange themselves: what moved goes beside its new parent. */
+    const rearrange = (id: string, next: Edge[] | null) => {
+      if (!next) return;
+      setEdges(next);
+      const parentId = parentEdge(next, id)?.source;
+      const parent = nodesRef.current.find((node) => node.id === parentId);
+      const branch = branchOf(id, nodesRef.current, next);
+      if (!parent || !branch) return;
+      const placed = placeUnder(parent, branch.nodes, [parentEdge(next, id)!, ...branch.edges]);
+      const places = new Map(placed.map((node) => [node.id, node.position]));
+      setNodes((current) =>
+        unfolded(current, parent.id).map((node) => {
+          const position = places.get(node.id);
+          return position ? { ...node, position } : node;
+        }),
+      );
+    };
+    return {
+      select: setSelectedId,
+      patch: (id, patch) =>
+        setNodes((current) =>
+          current.map((node) =>
+            node.id === id ? { ...node, data: { ...node.data, ...patch } } : node,
+          ),
+        ),
+      add: (id, asChild) => {
+        const parentId = asChild ? id : parentEdge(edgesRef.current, id)?.source;
+        const parent = nodesRef.current.find((node) => node.id === parentId);
+        if (!parent || !hasRoom(1)) return null;
+        const side = defaultChildSide(parent.id, nodesRef.current, edgesRef.current, mapLayout);
+        const node: Node<MindNodeData> = {
+          id: crypto.randomUUID(),
+          type: "mind",
+          position: parent.position,
+          data: { label: "", kind: map.mode === "project" ? "checklist" : "text" },
+        };
+        const line: Edge = {
+          id: `e-${parent.id}-${node.id}`,
+          source: parent.id,
+          target: node.id,
+          ...handlesForSide(side),
+          data: { kind: "tree", treeSide: side },
+        };
+        const placed = placeUnder(parent, [node], [line]);
+        setNodes((current) => [...unfolded(current, parent.id), ...placed]);
+        setEdges((current) => insertEdge(current, line, asChild ? null : id));
+        setSelectedId(node.id);
+        return node.id;
+      },
+      indent: (id) => rearrange(id, indentTopic(edgesRef.current, id)),
+      outdent: (id) => {
+        // Out of the focused branch it would leave the list.
+        if (parentEdge(edgesRef.current, id)?.source === focusId) return;
+        rearrange(id, outdentTopic(edgesRef.current, id));
+      },
+      shift: (id, step) => setEdges((current) => shiftTopic(current, id, step) ?? current),
+      remove: deleteBranch,
+      pasteLines: pasteOutline,
+      undo,
+      redo,
+    };
   }, [
-    selectedId,
-    orientation,
     mapLayout,
     map.mode,
-    maxNodes,
-    attachImage,
+    focusId,
+    hasRoom,
+    placeUnder,
     setNodes,
     setEdges,
-    fitView,
+    deleteBranch,
+    pasteOutline,
+    undo,
+    redo,
   ]);
 
   const patchNode = useCallback(
@@ -2023,96 +2403,135 @@ function EditorInner({
           : undefined
       }
     >
-      <BranchInfoContext.Provider value={branchInfo}>
-        <KeyHintContext.Provider value={nodes.length < 8}>
-          <ReactFlow
-            nodes={styledNodes}
-            edges={styledEdges}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onNodeClick={onNodeClick}
-            onNodeMouseEnter={(_, node) => setHoverId(node.id)}
-            onNodeMouseLeave={() => setHoverId(null)}
-            onPaneClick={() => {
-              leaveTextField();
-              setSelectedEdgeId(null);
-              setSelectedId(null);
-              setPendingSource(null);
-            }}
-            onMoveEnd={(_, nextViewport) => persistViewport(nextViewport)}
-            onEdgeClick={(_, edge) => {
-              // Clicking a line selects it and opens its appearance (it used to jump straight to a
-              // "remove connection" dialog, easy to trigger by accident).
-              setSelectedId(null);
-              setSelectedEdgeId(edge.id);
-              useThemePanel.getState().show("edge");
-            }}
-            // Our edge auto-pan scales speed with the distance to the edge (ReactFlow's is fixed).
-            autoPanOnNodeDrag={false}
-            onNodeDrag={autoPan.onNodeDrag}
-            onNodeDragStop={autoPan.onNodeDragStop}
-            nodeTypes={nodeTypes}
-            edgeTypes={EDGE_TYPES}
-            defaultViewport={map.viewport}
-            // The saved viewport is usually framed on a desktop and can leave the map off screen on
-            // a phone; compact screens frame the whole map once nodes are measured. So does a map
-            // nobody has looked at yet, which would open with its center idea in the corner.
-            fitView={isMobile || isTouch || isUnframed(map.viewport)}
-            // On a phone, a wide map opens readable from its middle rather than whole and tiny.
-            fitViewOptions={{ padding: isMobile ? 0.1 : 0.25, minZoom: 0.45, maxZoom: 1.1 }}
-            // "Centralizar" on a phone needs to go below ReactFlow's 0.5 to show a whole map.
-            minZoom={0.2}
-            proOptions={{ hideAttribution: true }}
-            deleteKeyCode={null}
-            // Large maps only render what is on screen; small ones skip the bookkeeping.
-            onlyRenderVisibleElements={nodes.length > VISIBLE_ONLY_THRESHOLD}
-            nodesConnectable
-            connectOnClick={false}
-            onConnectStart={onConnectStart}
-            // The line drawn while dragging a connection matches the map's line shape.
-            connectionLineType={
-              edgeShape === "bracket" ? ConnectionLineType.SmoothStep : ConnectionLineType.Bezier
-            }
-            connectionLineStyle={{ stroke: "var(--primary)", strokeWidth: 2 }}
-            onConnectEnd={onConnectEnd}
-            // Snap to a handle from farther away than ReactFlow's default 20px.
-            connectionRadius={40}
-          >
-            <Background gap={24} size={1} color={preset.dots ?? "oklch(0.7 0.02 270 / 0.25)"} />
-            <Controls
-              position="bottom-left"
-              className={isMobile ? "!hidden" : "!shadow-none !mb-20 !ml-3"}
-              showInteractive={false}
-              showZoom={false}
-              showFitView={false}
+      <div className="h-full w-full" inert={list}>
+        <BranchInfoContext.Provider value={branchInfo}>
+          <KeyHintContext.Provider value={nodes.length < 8}>
+            <ReactFlow
+              nodes={styledNodes}
+              edges={styledEdges}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onNodeClick={onNodeClick}
+              onNodeMouseEnter={(_, node) => setHoverId(node.id)}
+              onNodeMouseLeave={() => setHoverId(null)}
+              onPaneClick={() => {
+                leaveTextField();
+                setSelectedEdgeId(null);
+                setSelectedId(null);
+                setPendingSource(null);
+              }}
+              onMoveEnd={(_, nextViewport) => persistViewport(nextViewport)}
+              onEdgeClick={(_, edge) => {
+                // Clicking a line selects it and opens its appearance (it used to jump straight to a
+                // "remove connection" dialog, easy to trigger by accident).
+                setSelectedId(null);
+                setSelectedEdgeId(edge.id);
+                useThemePanel.getState().show("edge");
+              }}
+              // Our edge auto-pan scales speed with the distance to the edge (ReactFlow's is fixed).
+              autoPanOnNodeDrag={false}
+              onNodeDrag={autoPan.onNodeDrag}
+              onNodeDragStop={autoPan.onNodeDragStop}
+              nodeTypes={nodeTypes}
+              edgeTypes={EDGE_TYPES}
+              defaultViewport={map.viewport}
+              // The saved viewport is usually framed on a desktop and can leave the map off screen on
+              // a phone; compact screens frame the whole map once nodes are measured. So does a map
+              // nobody has looked at yet, which would open with its center idea in the corner.
+              fitView={isMobile || isTouch || isUnframed(map.viewport)}
+              // On a phone, a wide map opens readable from its middle rather than whole and tiny.
+              fitViewOptions={{ padding: isMobile ? 0.1 : 0.25, minZoom: 0.45, maxZoom: 1.1 }}
+              // "Centralizar" on a phone needs to go below ReactFlow's 0.5 to show a whole map.
+              minZoom={0.2}
+              proOptions={{ hideAttribution: true }}
+              deleteKeyCode={null}
+              // The arrows walk through the map; ReactFlow would push the clicked topic instead.
+              disableKeyboardA11y
+              // Large maps only render what is on screen; small ones skip the bookkeeping.
+              onlyRenderVisibleElements={nodes.length > VISIBLE_ONLY_THRESHOLD}
+              nodesConnectable
+              connectOnClick={false}
+              onConnectStart={onConnectStart}
+              // The line drawn while dragging a connection matches the map's line shape.
+              connectionLineType={
+                edgeShape === "bracket" ? ConnectionLineType.SmoothStep : ConnectionLineType.Bezier
+              }
+              connectionLineStyle={{ stroke: "var(--primary)", strokeWidth: 2 }}
+              onConnectEnd={onConnectEnd}
+              // Snap to a handle from farther away than ReactFlow's default 20px.
+              connectionRadius={40}
             >
-              {(
-                [
-                  ["Aproximar", Plus, () => zoomIn({ duration: 200 })],
-                  ["Afastar", Minus, () => zoomOut({ duration: 200 })],
-                  ["Ver o mapa todo", Maximize, () => fitView({ padding: 0.2, duration: 350 })],
-                ] as const
-              ).map(([label, Icon, action]) => (
-                <ControlButton key={label} onClick={action} title={label} aria-label={label}>
-                  <Icon className="!fill-none" />
-                </ControlButton>
-              ))}
-            </Controls>
-            {showMiniMap && !miniMapMinimized && (
-              <MiniMap
-                position="bottom-right"
-                style={{ bottom: isMobile ? 72 : 16, right: 12 }}
-                className="!rounded-2xl !border !border-border !bg-card/95 !shadow-[var(--shadow-soft)]"
-                maskColor="oklch(0 0 0 / 0.08)"
-                nodeColor={() => "oklch(0.55 0.22 280)"}
-                pannable
-                zoomable
-              />
-            )}
-          </ReactFlow>
-        </KeyHintContext.Provider>
-      </BranchInfoContext.Provider>
+              <Background gap={24} size={1} color={preset.dots ?? "oklch(0.7 0.02 270 / 0.25)"} />
+              <Controls
+                position="bottom-left"
+                className={isMobile ? "!hidden" : "!shadow-none !mb-20 !ml-3"}
+                showInteractive={false}
+                showZoom={false}
+                showFitView={false}
+              >
+                {(
+                  [
+                    ["Aproximar", Plus, () => zoomIn({ duration: 200 })],
+                    ["Afastar", Minus, () => zoomOut({ duration: 200 })],
+                    ["Ver o mapa todo", Maximize, () => fitView({ padding: 0.2, duration: 350 })],
+                  ] as const
+                ).map(([label, Icon, action]) => (
+                  <ControlButton key={label} onClick={action} title={label} aria-label={label}>
+                    <Icon className="!fill-none" />
+                  </ControlButton>
+                ))}
+              </Controls>
+              {showMiniMap && !miniMapMinimized && (
+                <MiniMap
+                  position="bottom-right"
+                  style={{ bottom: isMobile ? 72 : 16, right: 12 }}
+                  className="!rounded-2xl !border !border-border !bg-card/95 !shadow-[var(--shadow-soft)]"
+                  maskColor="oklch(0 0 0 / 0.08)"
+                  nodeColor={() => "oklch(0.55 0.22 280)"}
+                  pannable
+                  zoomable
+                />
+              )}
+            </ReactFlow>
+          </KeyHintContext.Provider>
+        </BranchInfoContext.Provider>
+      </div>
+
+      {list && (
+        <OutlineView
+          nodes={nodes}
+          edges={edges}
+          topId={focusId}
+          selectedId={selectedId}
+          actions={outlineActions}
+        />
+      )}
+
+      {/* The topic the arrows reached, for screen readers. */}
+      <p className="sr-only" aria-live="polite">
+        {!list && selectedNode ? plainText(selectedNode.data.label) : ""}
+      </p>
+
+      {focusId && !searchOpen && !connectMode && (
+        <div className="absolute left-1/2 top-16 z-[15] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-primary/40 bg-card py-1 pl-3 pr-1 text-sm text-card-foreground shadow-[var(--shadow-soft)] pointer-coarse:top-20">
+          <Focus size={15} className="shrink-0 text-primary" aria-hidden />
+          <span className="min-w-0 truncate">
+            Só este ramo:{" "}
+            <strong className="font-semibold">
+              {plainText(nodes.find((node) => node.id === focusId)?.data.label ?? "")}
+            </strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setFocusId(null)}
+            title="Ver o mapa todo (Esc)"
+            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-primary/10 px-3 text-xs font-semibold text-primary hover:bg-primary/20 pointer-coarse:min-h-11"
+          >
+            <X size={13} /> Ver tudo
+          </button>
+        </div>
+      )}
 
       <input
         ref={imageInputRef}
@@ -2166,7 +2585,7 @@ function EditorInner({
         </div>
       )}
 
-      {showInspector && (isMobile ? Boolean(selectedNode) : true) && (
+      {!list && showInspector && (isMobile ? Boolean(selectedNode) : true) && (
         <FloatingPanel
           id="inspector"
           title="Propriedades"
@@ -2192,7 +2611,7 @@ function EditorInner({
         </FloatingPanel>
       )}
 
-      {showMiniMap && miniMapMinimized && !isMobile && (
+      {!list && showMiniMap && miniMapMinimized && !isMobile && (
         <FloatingPanel
           id="minimap"
           title="Minimapa"
@@ -2210,7 +2629,7 @@ function EditorInner({
         </FloatingPanel>
       )}
 
-      {showMiniMap && !miniMapMinimized && !isMobile && (
+      {!list && showMiniMap && !miniMapMinimized && !isMobile && (
         <button
           type="button"
           onClick={() => setMiniMapMinimized(true)}
@@ -2238,71 +2657,34 @@ function EditorInner({
         >
           <div className="space-y-3 text-sm text-muted-foreground">
             <p>
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Duplo-clique
-              </kbd>{" "}
-              no balão edita o texto ·{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">+</kbd>{" "}
-              ao passar o mouse cria um filho
+              <Kbd>Duplo-clique</Kbd> no balão edita o texto · <Kbd>+</Kbd> ao passar o mouse cria
+              um filho
             </p>
             <p>
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Tab
-              </kbd>{" "}
-              cria filho ·{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Enter
-              </kbd>{" "}
-              cria irmão ·{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">−</kbd>{" "}
-              /{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">+</kbd>{" "}
+              <Kbd>Tab</Kbd> cria filho · <Kbd>Enter</Kbd> cria irmão · <Kbd>−</Kbd> / <Kbd>+</Kbd>{" "}
               recolhe e abre o ramo
             </p>
             <p>
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Ctrl+F
-              </kbd>{" "}
-              busca no mapa ·{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Ctrl+V
-              </kbd>{" "}
-              cola uma lista como ramos, ou uma imagem no tópico
+              <Kbd>← ↑ ↓ →</Kbd> andam pelo mapa · <Kbd>F</Kbd> mostra só o ramo escolhido e{" "}
+              <Kbd>Esc</Kbd> volta ao mapa todo
             </p>
             <p>
-              Editando um balão:{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Ctrl+B
-              </kbd>{" "}
-              negrito ·{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Ctrl+I
-              </kbd>{" "}
-              itálico ·{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Shift+Enter
-              </kbd>{" "}
-              nova linha
+              <Kbd>Ctrl+D</Kbd> duplica o ramo · <Kbd>Ctrl+C</Kbd> copia e <Kbd>Ctrl+V</Kbd> cola em
+              outro tópico, até de outro mapa
             </p>
             <p>
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Ctrl+Z
-              </kbd>{" "}
-              desfaz ·{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Ctrl+Shift+Z
-              </kbd>{" "}
-              refaz ·{" "}
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Del
-              </kbd>{" "}
-              remove
+              <Kbd>Ctrl+F</Kbd> busca no mapa · <Kbd>Ctrl+V</Kbd> cola uma lista como ramos, ou uma
+              imagem no tópico
             </p>
             <p>
-              <kbd className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                Clique direito
-              </kbd>{" "}
-              abre menu de ações no balão
+              Editando um balão: <Kbd>Ctrl+B</Kbd> negrito · <Kbd>Ctrl+I</Kbd> itálico ·{" "}
+              <Kbd>Shift+Enter</Kbd> nova linha
+            </p>
+            <p>
+              <Kbd>Ctrl+Z</Kbd> desfaz · <Kbd>Ctrl+Shift+Z</Kbd> refaz · <Kbd>Del</Kbd> remove
+            </p>
+            <p>
+              <Kbd>Clique direito</Kbd> abre menu de ações no balão
             </p>
             {isMobile && (
               <p>
@@ -2329,13 +2711,13 @@ function EditorInner({
       )}
 
       {/* Tablets and other touch screens that aren't compact: same node creation, own bar. */}
-      {isTouch && !isMobile && selectedNode && !listening && (
+      {isTouch && !isMobile && selectedNode && !listening && !list && (
         <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/80 bg-card/95 p-2 shadow-[var(--shadow-soft)]">
           {nodeCreateButtons}
         </div>
       )}
 
-      {isMobile && !mobilePanelExpanded && !listening && (
+      {isMobile && !mobilePanelExpanded && !listening && !list && (
         <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-full border border-border/80 bg-card/95 p-2 shadow-[var(--shadow-soft)]">
           {/* Phones have no Tab/Enter: node creation lives in the thumb zone. */}
           {selectedNode && (
@@ -2363,7 +2745,7 @@ function EditorInner({
         </div>
       )}
 
-      {userId && (
+      {userId && !list && (
         <ContextualTip
           userId={userId}
           nodeCount={nodes.length}

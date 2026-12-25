@@ -12,6 +12,9 @@ import {
   Sparkles,
   ImagePlus,
   Smile,
+  Copy,
+  CopyPlus,
+  Focus,
 } from "lucide-react";
 import { isSafeNodeImage, sanitizeNodeUrl } from "@/lib/security";
 import { NODE_ICONS } from "@/features/editor/nodeIcons";
@@ -263,6 +266,30 @@ export function PropertiesPanel({
           </button>
         </div>
       </div>
+
+      {!data.isRoot && (
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Ações do ramo">
+          {(
+            [
+              ["focus", "Só o ramo", <Focus key="f" size={14} />],
+              ["duplicate", "Duplicar", <CopyPlus key="d" size={14} />],
+              ["copy", "Copiar", <Copy key="c" size={14} />],
+            ] as const
+          ).map(([action, label, icon]) => (
+            <button
+              key={action}
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("mm-node-action", { detail: { id, action } }))
+              }
+              className="flex flex-col items-center gap-1 rounded-xl border border-border py-2 text-[11px] hover:bg-muted"
+            >
+              {icon}
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {!data.isRoot && (
         <button

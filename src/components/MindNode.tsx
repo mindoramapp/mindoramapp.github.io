@@ -21,6 +21,7 @@ import { plainText, toggleMark } from "@/features/editor/richText";
 import { RichLabel } from "@/features/editor/components/RichLabel";
 import type { MindNodeData, NodeKind } from "@/store/maps";
 import { isSafeNodeImage, isSafeNodeUrl } from "@/lib/security";
+import { lastCopy } from "@/features/editor/branchCopy";
 import { isNodeIcon } from "@/features/editor/nodeIcons";
 import { setTyping, takeTyping } from "@/features/editor/typingText";
 import { consumePendingEdit, focusWhenReady, START_EDIT_EVENT } from "./nodeEditing";
@@ -71,6 +72,12 @@ const PLUS_BUTTONS: {
     touchClassName: "pointer-coarse:-bottom-14",
   },
 ];
+
+/** Only drawn with the menu open, so it always knows about the latest copy. */
+function PasteItem({ onPaste }: { onPaste: () => void }) {
+  if (!lastCopy()) return null;
+  return <ContextMenuItem onClick={onPaste}>Colar ramo aqui</ContextMenuItem>;
+}
 
 function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
   const [editing, setEditing] = useState(false);
@@ -171,6 +178,10 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
       | "create-linked-map"
       | "toggle-collapse"
       | "pick-image"
+      | "focus"
+      | "duplicate"
+      | "copy"
+      | "paste"
       | "delete",
   ) => {
     window.dispatchEvent(new CustomEvent("mm-node-action", { detail: { id, action } }));
@@ -187,7 +198,8 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
           className={[
             "group/node px-3 py-2 transition select-none relative",
             data.isRoot ? "font-semibold" : "hover:brightness-[0.98]",
-            selected ? "ring-2 ring-primary ring-offset-1 ring-offset-background" : "",
+            // An outline: the theme's shadow takes the place a ring would use.
+            selected ? "outline-2 outline-offset-2 outline-primary" : "",
           ].join(" ")}
           // Colors come from the map theme / node overrides as CSS variables set on the node
           // wrapper (see features/editor/themes.ts); without a theme they fall back to the app's.
@@ -516,6 +528,22 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
             <ContextMenuShortcut>{collapsed ? "+" : "−"}</ContextMenuShortcut>
           </ContextMenuItem>
         )}
+        {!data.isRoot && (
+          <ContextMenuItem onClick={() => requestAction("focus")}>
+            Ver só este ramo <ContextMenuShortcut>F</ContextMenuShortcut>
+          </ContextMenuItem>
+        )}
+        <ContextMenuSeparator />
+        {!data.isRoot && (
+          <ContextMenuItem onClick={() => requestAction("duplicate")}>
+            Duplicar <ContextMenuShortcut>Ctrl+D</ContextMenuShortcut>
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem onClick={() => requestAction("copy")}>
+          Copiar ramo <ContextMenuShortcut>Ctrl+C</ContextMenuShortcut>
+        </ContextMenuItem>
+        <PasteItem onPaste={() => requestAction("paste")} />
+        <ContextMenuSeparator />
         <ContextMenuItem onClick={() => requestAction("connect")}>Iniciar conexão</ContextMenuItem>
         <ContextMenuItem onClick={() => requestAction("toggle-box")}>
           Alternar balão / só texto

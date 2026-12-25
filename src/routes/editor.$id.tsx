@@ -29,6 +29,7 @@ import {
   Palette,
   Search,
   Volume2,
+  ListTree,
 } from "lucide-react";
 import { OnboardingTour } from "@/components/OnboardingTour";
 import { EditorMoreMenu } from "@/components/EditorMoreMenu";
@@ -140,13 +141,18 @@ function EditorPage() {
   const [loadingMap, setLoadingMap] = useState(true);
   const [view, setView] = useState<MapView>("graph");
   const orientation = "horizontal" as const;
+  // The same map written as a list, over whichever view it was in.
+  const [list, setList] = useState(false);
   const [connectMode, setConnectMode] = useState(false);
   const [organizeSignal, setOrganizeSignal] = useState(0);
   const [undoSignal, setUndoSignal] = useState(0);
   const [redoSignal, setRedoSignal] = useState(0);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   const [listening, setListening] = useState(false);
-  useEffect(() => setListening(false), [id]);
+  useEffect(() => {
+    setListening(false);
+    setList(false);
+  }, [id]);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [showTour, setShowTour] = useState(false);
   const tourScheduledRef = useRef(false);
@@ -400,16 +406,27 @@ function EditorPage() {
                   "Visão em grafo: posições livres",
                   <Network key="g" size={14} />,
                 ],
+                [
+                  "list",
+                  "Lista",
+                  "Visão em lista: escreva o mapa como um texto em tópicos",
+                  <ListTree key="l" size={14} />,
+                ],
               ] as const
             ).map(([value, label, hint, icon]) => (
               <button
                 key={value}
                 onClick={() => {
+                  setList(value === "list");
+                  if (value === "list") {
+                    setConnectMode(false);
+                    return;
+                  }
                   setView(value);
                   rememberView(id, value);
                 }}
-                aria-pressed={view === value}
-                className={`h-7 px-2.5 rounded-full text-sm flex items-center justify-center gap-1.5 transition pointer-coarse:min-h-10 pointer-coarse:min-w-10 ${view === value ? "bg-card shadow-sm" : "text-muted-foreground"}`}
+                aria-pressed={(list ? "list" : view) === value}
+                className={`h-7 px-2.5 rounded-full text-sm flex items-center justify-center gap-1.5 transition pointer-coarse:min-h-10 pointer-coarse:min-w-10 ${(list ? "list" : view) === value ? "bg-card shadow-sm" : "text-muted-foreground"}`}
                 title={hint}
                 aria-label={label}
               >
@@ -418,24 +435,28 @@ function EditorPage() {
             ))}
           </div>
           <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden />
-          <button
-            onClick={() => setConnectMode(!connectMode)}
-            aria-pressed={connectMode}
-            className={toolButton(connectMode)}
-            title="Ligar duas ideias com uma linha (Esc para sair)"
-            aria-label="Conectar"
-          >
-            <Link2 size={14} /> <span className="hidden lg:inline">Conectar</span>
-          </button>
-          <button
-            onClick={() => setOrganizeSignal((signal) => signal + 1)}
-            className={toolButton()}
-            title="Organizar automaticamente"
-            aria-label="Organizar"
-          >
-            <Wand2 size={14} /> <span className="hidden lg:inline">Organizar</span>
-          </button>
-          <AppearanceButton />
+          {!list && (
+            <>
+              <button
+                onClick={() => setConnectMode(!connectMode)}
+                aria-pressed={connectMode}
+                className={toolButton(connectMode)}
+                title="Ligar duas ideias com uma linha (Esc para sair)"
+                aria-label="Conectar"
+              >
+                <Link2 size={14} /> <span className="hidden lg:inline">Conectar</span>
+              </button>
+              <button
+                onClick={() => setOrganizeSignal((signal) => signal + 1)}
+                className={toolButton()}
+                title="Organizar automaticamente"
+                aria-label="Organizar"
+              >
+                <Wand2 size={14} /> <span className="hidden lg:inline">Organizar</span>
+              </button>
+              <AppearanceButton />
+            </>
+          )}
           <button
             onClick={() => window.dispatchEvent(new Event("mm-search"))}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-muted pointer-coarse:h-11 pointer-coarse:w-11"
@@ -476,6 +497,7 @@ function EditorPage() {
           userId={user.id}
           onShowTour={handleShowTour}
           listening={listening}
+          list={list}
           onStopListening={() => setListening(false)}
         />
       </div>

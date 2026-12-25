@@ -64,6 +64,11 @@ const ContextMenuContent = React.forwardRef<
         className,
       )}
       {...props}
+      // Linux and macOS open the menu when the button goes down, with the pointer possibly over
+      // an item: letting go of that same click must not choose it.
+      onPointerUpCapture={(event) => {
+        if (event.button === 2) event.preventDefault();
+      }}
     />
   </ContextMenuPrimitive.Portal>
 ));
