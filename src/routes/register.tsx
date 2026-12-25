@@ -79,7 +79,7 @@ function RegisterPage() {
   return (
     <div className="relative min-h-dvh grid place-items-center px-4 bg-[radial-gradient(ellipse_at_top,oklch(0.58_0.17_258/0.15),transparent_60%)]">
       <div className="absolute right-4 top-4">
-        <ThemeToggle compact />
+        <ThemeToggle />
       </div>
       <div className="w-full max-w-sm bg-card border border-border rounded-2xl p-8 shadow-[var(--shadow-soft)]">
         <div className="mb-5">

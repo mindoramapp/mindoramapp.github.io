@@ -8,7 +8,6 @@ import "@fontsource/fraunces/latin-600.css";
 import "@fontsource-variable/space-grotesk";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { InstallAppButton } from "@/features/pwa/InstallInvitation";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuth } from "@/store/auth";
 import { CeuVivo } from "./CeuVivo";
 import { LinhaDeLuz } from "./LinhaDeLuz";
@@ -320,7 +319,8 @@ export function LandingPage() {
       <LinhaDeLuz still={still} />
       <LogoIntro still={still} />
 
-      {/* The header floats over the scene and keeps the dark tokens on both themes. */}
+      {/* The scene goes from dusk to dawn with its own colors on both themes, so this page has no
+          theme button; the header keeps the dark tokens. */}
       <header className="cena-cab dark" data-cab data-fase="entardecer">
         <button
           type="button"
@@ -346,7 +346,6 @@ export function LandingPage() {
         </nav>
         <div className="flex shrink-0 items-center gap-1.5">
           <InstallAppButton />
-          <ThemeToggle compact />
           {appDestination ? (
             <Link to={appDestination} className="cena-pilula cena-pilula--coral cena-pilula--cab">
               Meus mapas
@@ -649,7 +648,6 @@ export function LandingPage() {
                 <div className="text-xs opacity-90">Mapas mentais para estudar e planejar</div>
               </div>
             </div>
-            <ThemeToggle />
           </div>
         </div>
       </footer>

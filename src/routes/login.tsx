@@ -129,7 +129,7 @@ function LoginPage() {
       <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,oklch(0.58_0.17_258/0.20),transparent_70%)]" />
 
       <div className="absolute right-4 top-4 z-10">
-        <ThemeToggle compact />
+        <ThemeToggle />
       </div>
       <div className="relative z-10 w-full max-w-sm bg-card/90 backdrop-blur-xl border border-border/80 rounded-2xl p-8 shadow-2xl">
         <div className="mb-5">
