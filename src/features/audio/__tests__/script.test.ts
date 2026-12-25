@@ -1,8 +1,8 @@
 import type { Edge, Node } from "reactflow";
 import { describe, expect, it } from "vitest";
 import { createMapFromOutline, templatePreview, type MindNodeData } from "@/store/maps";
-import { buildMapSummary, MAX_SUMMARY } from "../script";
-import { firstSentence, MAX_UTTERANCE, spoken, utterancesOf } from "../spokenText";
+import { buildMapSummary, minutesOf } from "../script";
+import { MAX_UTTERANCE, spoken, spokenPassage, utterancesOf } from "../spokenText";
 
 const owner = { id: "u1", email: "u1@example.com" };
 const say = (map: { nodes: Node<MindNodeData>[]; edges: Edge[] }) =>
@@ -51,7 +51,7 @@ describe("resumo do mapa", () => {
     expect(say(templatePreview("blank"))).toEqual(["Novo mapa."]);
   });
 
-  it("subtópicos e a primeira frase das anotações", () => {
+  it("subtópicos e as anotações inteiras", () => {
     const map = createMapFromOutline(
       owner,
       "Revolução Francesa\n  Causas\n    Crise\n      Dívidas\n      Gastos\n    Fome\n  Fases",
@@ -60,7 +60,7 @@ describe("resumo do mapa", () => {
       "O povo pagava impostos. Rever a aula 3.";
     expect(say(map)).toEqual([
       "Revolução Francesa. O mapa tem 2 ramos: Causas e Fases.",
-      "Causas: Crise e Fome. Anotação: O povo pagava impostos.",
+      "Causas: Crise e Fome. Anotação: O povo pagava impostos. Rever a aula 3.",
       "Crise: Dívidas e Gastos.",
     ]);
   });
@@ -148,41 +148,54 @@ describe("resumo do mapa", () => {
     ]);
   });
 
-  it('só diz "e mais" quando sobram duas ideias ou mais', () => {
-    expect(say(outline(1, 9)).join(" ")).toMatch(/ e Conceito 9 do ramo 1\.$/);
-    expect(say(outline(1, 10)).join(" ")).toMatch(/ e mais 2 ideias\.$/);
-  });
-
-  it("mapa grande respeita o teto, reduz todos por igual e diz o que ficou fora", () => {
-    const lines = say(outline(40, 24));
-    expect(lines.join("").length).toBeLessThanOrEqual(MAX_SUMMARY + 80);
-    expect(lines.at(-1)).toMatch(/^Outros \d+ ramos do mapa ficaram fora deste resumo\.$/);
+  it("mapa grande é lido inteiro, sem avisos de que ficou algo de fora", () => {
+    const map = outline(40, 24);
+    const lines = say(map);
+    const all = lines.join(" ");
+    for (const { data } of map.nodes) expect(all).toContain(data.label);
+    expect(all).not.toMatch(/mais \d+ ideias|de fora|ficaram fora|mais detalhes/);
     expect(lines.every((line) => line.length <= MAX_UTTERANCE)).toBe(true);
-    expect(lines.filter((line) => /e mais 19 ideias/.test(line)).length).toBeGreaterThan(5);
   });
 
-  it("avisa quando algo mais fundo, ou uma anotação, ficou de fora", () => {
-    const more = "O mapa tem mais detalhes além deste resumo.";
-    const deep = createMapFromOutline(owner, "T\n  A\n    B\n      C\n        D");
-    expect(say(deep)).toEqual(["T.", "A: B.", "B: C.", more]);
-    const noted = createMapFromOutline(owner, "T\n  A\n    B\n      C");
-    expect(say(noted)).toEqual(["T.", "A: B.", "B: C."]);
-    noted.nodes.find((item) => item.data.label === "C")!.data.note = "Detalhe.";
-    expect(say(noted).at(-1)).toBe(more);
-
-    // Too long with subtopics: they go, and that is said.
-    const long = outline(11, 10);
-    const last = long.nodes.at(-1)!;
-    long.nodes.push(node("extra", "Detalhe", 9999));
-    long.edges.push(edge(last.id, "extra"));
-    expect(say(long).join(" ")).not.toContain("Detalhe");
-    expect(say(long).at(-1)).toBe(more);
+  it("vai até o último nível, um ramo de cada vez", () => {
+    const map = createMapFromOutline(
+      owner,
+      "T\n  A\n    B\n      C\n        D\n          E\n    F\n      G\n  H\n    I",
+    );
+    map.nodes.find((item) => item.data.label === "E")!.data.note = "Fim da linha.";
+    expect(say(map)).toEqual([
+      "T. O mapa tem 2 ramos: A e H.",
+      "A: B e F.",
+      "B: C.",
+      "C: D.",
+      "D: E.",
+      "E. Anotação: Fim da linha.",
+      "F: G.",
+      "H: I.",
+    ]);
   });
 
-  it("de uma anotação enorme, só a primeira frase da primeira linha útil", () => {
-    const note = `\n---\nPrimeira frase. Outra.\n${"**coisa** ".repeat(8000)}`;
-    const nodes = [root("T"), node("a", "A", 1, { note })];
-    expect(say({ nodes, edges: [edge("r", "a")] })).toEqual(["T.", "A. Anotação: Primeira frase."]);
+  it("anotação com várias linhas é lida até o fim, mesmo num balão sem título", () => {
+    const note = "- Primeira frase. Outra.\n---\n- **Segunda** linha\nÉ isso?";
+    const nodes = [root("T"), node("a", "Nova ideia", 1, { note })];
+    expect(say({ nodes, edges: [edge("r", "a")] })).toEqual([
+      "T.",
+      "Tópico sem título. Anotação: Primeira frase. Outra. Segunda linha. É isso?",
+    ]);
+  });
+
+  it("texto longo num balão não é cortado", () => {
+    const words = Array.from({ length: 400 }, (_, i) => `palavra${i}`);
+    const nodes = [root("T"), node("a", words.join(" "), 1)];
+    const lines = say({ nodes, edges: [edge("r", "a")] });
+    expect(lines.slice(1).join(" ").replace(/\.$/, "").split(" ")).toEqual(words);
+    expect(lines.every((line) => line.length <= MAX_UTTERANCE)).toBe(true);
+  });
+
+  it("estima o tempo de leitura conforme a velocidade", () => {
+    const lines = [{ nodeId: "a", text: "x".repeat(1440) }];
+    expect(minutesOf(lines)).toBe(2);
+    expect(minutesOf(lines, 2)).toBe(1);
   });
 
   it("cada frase aponta para um balão do mapa, e o mapa não é alterado", () => {
@@ -210,8 +223,8 @@ describe("texto falado", () => {
     ["- item", "item"],
   ])("%s", (raw, expected) => expect(spoken(raw)).toBe(expected));
 
-  it("textos enormes viram uma ideia curta e frases que cabem numa fala", () => {
-    expect(firstSentence(spoken("palavra ".repeat(5000))).length).toBeLessThanOrEqual(161);
+  it("textos enormes são lidos inteiros, em frases que cabem numa fala", () => {
+    expect(spokenPassage("palavra ".repeat(5000)).split(" ")).toHaveLength(5000);
     const parts = utterancesOf(`${"uma coisa, ".repeat(60)}fim.`);
     expect(parts.length).toBeGreaterThan(2);
     expect(parts.every((part) => part.length <= MAX_UTTERANCE)).toBe(true);

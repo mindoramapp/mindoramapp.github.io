@@ -1,10 +1,10 @@
-// What "Ouvir resumo" says about a map: the subject, its branches and their main ideas, as short
-// sentences, each tied to the balloon it talks about. Rules only, always the same for the same
-// map; it never states relations the map doesn't have ("por isso", "portanto").
+// What "Ouvir resumo" says about a map: the whole of it, branch by branch, down to the last topic
+// and note, as short sentences, each tied to the balloon it talks about. Rules only, always the
+// same for the same map; it never states relations the map doesn't have ("por isso", "portanto").
 import type { Edge, Node } from "reactflow";
 import type { MindNodeData } from "@/store/maps";
 import { normalizeSearch } from "@/features/editor/branches";
-import { closed, firstSentence, spoken, utterancesOf } from "./spokenText";
+import { closed, spokenPassage, utterancesOf } from "./spokenText";
 
 type MapNode = Node<MindNodeData>;
 
@@ -13,25 +13,12 @@ export interface SummaryLine {
   text: string;
 }
 
-/** About two minutes of speech. */
-export const MAX_SUMMARY = 2000;
 /** The opening names the branches up to this many. */
 const MAX_NAMED_BRANCHES = 7;
 /** Ideas this short, without punctuation, flow as a list inside one sentence. */
 const SHORT_IDEA = 60;
 
-interface Detail {
-  /** Ideas said per topic before "e mais N ideias". */
-  ideas: number;
-  notes: boolean;
-  subtopics: boolean;
-}
-/** When the summary is too long, the whole map gets the next level, never just the last branches. */
-const DETAIL_LEVELS: Detail[] = [
-  { ideas: 8, notes: true, subtopics: true },
-  { ideas: 5, notes: true, subtopics: false },
-  { ideas: 5, notes: false, subtopics: false },
-];
+const LETTERS_PER_MINUTE = 720;
 
 /** What a new balloon says until someone writes in it ("Novo nó" in older maps). */
 const isPlaceholder = (label: string) => !label || label === "Nova ideia" || label === "Novo nó";
@@ -40,17 +27,18 @@ function labelText(data: MindNodeData): string {
   const label = (data.label ?? "").trim();
   if (isPlaceholder(label)) return "";
   if (data.kind === "code") return "trecho de código";
-  return firstSentence(spoken(data.linkedMapId ? label.replace(/ - conectado$/, "") : label));
+  const text = data.linkedMapId ? label.replace(/ - conectado$/, "") : label;
+  return spokenPassage(text.replace(/\s+/g, " "));
 }
 
-/** First sentence of the note's first readable line; stops there, notes can be very long. */
-function noteText(note: string | undefined): string {
-  for (const [line] of (note ?? "").matchAll(/[^\r\n]+/g)) {
-    const text = spoken(line);
-    if (text) return firstSentence(text);
-  }
-  return "";
-}
+/** The whole note, each line closed as a sentence. */
+const noteText = (note: string | undefined) =>
+  (note ?? "")
+    .split(/[\r\n]+/)
+    .map(spokenPassage)
+    .filter(Boolean)
+    .map(closed)
+    .join(" ");
 
 /** The map as a tree, in reading order. */
 function readTree(nodes: MapNode[], edges: Edge[]) {
@@ -99,7 +87,7 @@ function readTree(nodes: MapNode[], edges: Edge[]) {
   const note = remembered((id) => noteText(byId.get(id)!.data.note));
   const children = remembered((id) =>
     (childIds.get(id) ?? [])
-      .filter((child) => !starts.has(child) && (label(child) || childIds.has(child)))
+      .filter((child) => !starts.has(child) && (label(child) || childIds.has(child) || note(child)))
       .sort(inReadingOrder),
   );
 
@@ -133,9 +121,8 @@ function readTree(nodes: MapNode[], edges: Edge[]) {
     label,
     children,
     note,
-    ids: nodes.map((node) => node.id),
     data: (id: string) => byId.get(id)!.data,
-    loose: loose.filter((id) => label(id) || children(id).length),
+    loose: loose.filter((id) => label(id) || children(id).length || note(id)),
   };
 }
 
@@ -145,16 +132,9 @@ const flowsInList = (ideas: string[]) =>
   ideas.every((idea) => idea.length <= SHORT_IDEA && !/[,;:.!?…]/.test(idea));
 
 /** "a, b e c.", or one sentence per idea when they are long. */
-function listed(ideas: string[], max: number): string {
-  // "e mais 1 ideia" would take as long as saying it.
-  const left = ideas.length - max >= 2 ? ideas.length - max : 0;
-  const said = left ? ideas.slice(0, max) : ideas;
-  const more = left ? [`mais ${left} ideias`] : [];
-  if (flowsInList(said)) {
-    const all = [...said, ...more];
-    return closed(all.length > 1 ? `${all.slice(0, -1).join(", ")} e ${all.at(-1)}` : all[0]);
-  }
-  return [...said.map(closed), ...more.map((text) => `E ${text}.`)].join(" ");
+function listed(ideas: string[]): string {
+  if (!flowsInList(ideas)) return ideas.map(closed).join(" ");
+  return closed(ideas.length > 1 ? `${ideas.slice(0, -1).join(", ")} e ${ideas.at(-1)}` : ideas[0]);
 }
 
 /** Labels of topics without blanks, repeats, or an echo of the topic above them. */
@@ -168,25 +148,27 @@ function distinctIdeas(tree: Tree, ids: string[], above = ""): string[] {
   });
 }
 
-function topicLine(tree: Tree, id: string, detail: Detail): SummaryLine {
+function topicLine(tree: Tree, id: string): SummaryLine {
   const children = tree.children(id);
   const ideas = distinctIdeas(tree, children, tree.label(id));
   const name = tree.label(id) || "Tópico sem título";
   const parts: string[] = [];
   if (ideas.length) {
-    const inline = flowsInList(ideas.slice(0, detail.ideas)) && !/[.!?…]$/.test(name);
-    parts.push(inline ? `${name}:` : closed(name), listed(ideas, detail.ideas));
+    const inline = flowsInList(ideas) && !/[.!?…]$/.test(name);
+    parts.push(inline ? `${name}:` : closed(name), listed(ideas));
   } else parts.push(closed(name));
 
   const tasks = children.filter((child) => tree.data(child).kind === "checklist");
   const done = tasks.filter((task) => tree.data(task).checked).length;
   if (done) parts.push(`Tarefas concluídas: ${done} de ${tasks.length}.`);
-  const note = detail.notes && tree.note(id);
-  if (note) parts.push(`Anotação: ${closed(note)}`);
+  const note = tree.note(id);
+  if (note) parts.push(`Anotação: ${note}`);
   return { nodeId: id, text: parts.join(" ") };
 }
 
-function compose(tree: Tree, detail: Detail) {
+export function buildMapSummary(nodes: MapNode[], edges: Edge[]): SummaryLine[] {
+  if (!nodes.length) return [];
+  const tree = readTree(nodes, edges);
   const { root } = tree;
   const branches = tree.children(root.id);
   const names = distinctIdeas(tree, branches, tree.label(root.id));
@@ -194,81 +176,43 @@ function compose(tree: Tree, detail: Detail) {
 
   const opening: string[] = [];
   if (tree.label(root.id)) opening.push(closed(tree.label(root.id)));
-  const rootNote = detail.notes && tree.note(root.id);
-  if (rootNote) opening.push(`Anotação: ${closed(rootNote)}`);
+  if (tree.note(root.id)) opening.push(`Anotação: ${tree.note(root.id)}`);
   // A single branch needs no introduction: it comes right after.
   if (branches.length > 1)
     opening.push(
       allNamed
-        ? `O mapa tem ${names.length} ramos${flowsInList(names) ? ":" : "."} ${listed(names, names.length)}`
+        ? `O mapa tem ${names.length} ramos${flowsInList(names) ? ":" : "."} ${listed(names)}`
         : `O mapa tem ${branches.length} ramos.`,
     );
-  const intro: SummaryLine[] = opening.length ? [{ nodeId: root.id, text: opening.join(" ") }] : [];
+  const lines: SummaryLine[] = opening.length ? [{ nodeId: root.id, text: opening.join(" ") }] : [];
 
-  const hasIdeas = (id: string) =>
-    distinctIdeas(tree, tree.children(id), tree.label(id)).length > 0;
-  const hasMore = (id: string) => hasIdeas(id) || Boolean(detail.notes && tree.note(id));
-  const branchLines = (id: string, alreadyNamed: boolean) => [
-    // A branch the opening already named, with nothing under it, isn't repeated.
-    ...(!alreadyNamed || hasMore(id) ? [topicLine(tree, id, detail)] : []),
-    ...(detail.subtopics
-      ? tree
-          .children(id)
-          .filter(hasMore)
-          .map((child) => topicLine(tree, child, detail))
-      : []),
-  ];
+  /** Tells a topic, then everything under it, one subtopic at a time. */
+  const tell = (from: string, alreadyNamed: boolean) => {
+    const pending = [{ id: from, named: alreadyNamed }];
+    while (pending.length) {
+      const { id, named } = pending.pop()!;
+      const children = tree.children(id);
+      const hasIdeas = distinctIdeas(tree, children, tree.label(id)).length > 0;
+      // Already named in the list above it, with nothing of its own: isn't repeated.
+      if (!named || hasIdeas || tree.note(id)) lines.push(topicLine(tree, id));
+      pending.push(...children.map((child) => ({ id: child, named: true })).reverse());
+    }
+  };
 
-  const blocks = branches.map((id) => branchLines(id, allNamed && branches.length > 1));
+  for (const id of branches) tell(id, allNamed && branches.length > 1);
   const looseIdeas = distinctIdeas(tree, tree.loose);
   if (looseIdeas.length) {
     const count =
       looseIdeas.length === 1 ? "Há uma ideia solta" : `Há ${looseIdeas.length} ideias soltas`;
-    blocks.push([
-      { nodeId: tree.loose[0], text: `${count}: ${listed(looseIdeas, detail.ideas)}` },
-      ...tree.loose.flatMap((id) => branchLines(id, true)),
-    ]);
+    lines.push({ nodeId: tree.loose[0], text: `${count}: ${listed(looseIdeas)}` });
   }
-  // Whether something in the map goes unsaid at this level of detail: deeper topics, or notes.
-  const told = new Set([root.id, ...blocks.flat().map((line) => line.nodeId)]);
-  const leavesOut = () =>
-    tree.ids.some((id) =>
-      told.has(id) ? !detail.notes && tree.note(id) : hasIdeas(id) || tree.note(id),
-    );
-  return { intro, blocks: blocks.filter((block) => block.length), leavesOut };
-}
+  for (const id of tree.loose) tell(id, true);
 
-const lengthOf = (lines: SummaryLine[]) => lines.reduce((sum, line) => sum + line.text.length, 0);
-
-export function buildMapSummary(nodes: MapNode[], edges: Edge[]): SummaryLine[] {
-  if (!nodes.length) return [];
-  const tree = readTree(nodes, edges);
-
-  let summary = compose(tree, DETAIL_LEVELS[0]);
-  for (const detail of DETAIL_LEVELS.slice(1)) {
-    if (lengthOf([...summary.intro, ...summary.blocks.flat()]) <= MAX_SUMMARY) break;
-    summary = compose(tree, detail);
-  }
-
-  const lines = [...summary.intro];
-  let included = 0;
-  for (const block of summary.blocks) {
-    if (lengthOf(lines) + lengthOf(block) > MAX_SUMMARY) break;
-    lines.push(...block);
-    included += 1;
-  }
-  const left = summary.blocks.length - included;
-  if (left)
-    lines.push({
-      nodeId: tree.root.id,
-      text:
-        left === 1
-          ? "Um ramo do mapa ficou fora deste resumo."
-          : `Outros ${left} ramos do mapa ficaram fora deste resumo.`,
-    });
-  else if (summary.leavesOut())
-    lines.push({ nodeId: tree.root.id, text: "O mapa tem mais detalhes além deste resumo." });
   return lines.flatMap(({ nodeId, text }) =>
     utterancesOf(text).map((utterance) => ({ nodeId, text: utterance })),
   );
 }
+
+/** How long reading takes, in minutes, measured with Mindora's voice at normal speed. */
+export const minutesOf = (lines: SummaryLine[], rate = 1) =>
+  lines.reduce((sum, line) => sum + line.text.length, 0) / LETTERS_PER_MINUTE / rate;

@@ -4,8 +4,7 @@ import { plainText } from "@/features/editor/richText";
 
 /** One utterance; browsers cut long ones short. */
 export const MAX_UTTERANCE = 160;
-const MAX_SENTENCE = 160;
-/** Enough for the first sentence of any note, without scanning a pasted book. */
+/** Long texts are read in pieces of this size, so a pasted book never stalls the page. */
 const MAX_INPUT = 1000;
 
 const HTML_TAG =
@@ -45,10 +44,9 @@ const domainOf = (url: string) =>
     .split(/[/?#:]/)[0]
     .replace(/[.,;)]+$/, "");
 
-/** The text as it should be said; empty when nothing in it can be read aloud. */
+/** A text of up to MAX_INPUT as it should be said; empty when nothing in it can be read aloud. */
 export function spoken(raw: string): string {
   let text = raw
-    .slice(0, MAX_INPUT)
     .replace(HTML_TAG, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
@@ -74,23 +72,35 @@ export function spoken(raw: string): string {
 
 const sentencesOf = (text: string) => text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d"“])/u);
 
-const cut = (text: string, max: number) =>
-  text.length <= max ? text : `${text.slice(0, max).replace(/[\s,;:]+\S*$/, "")}…`;
+/** Splits at spaces into pieces of up to `max`; a word longer than that is cut. */
+function pieces(text: string, max: number): string[] {
+  const found: string[] = [];
+  let rest = text;
+  while (rest.length > max) {
+    const space = rest.lastIndexOf(" ", max);
+    const end = space > 0 ? space : max;
+    found.push(rest.slice(0, end));
+    rest = rest.slice(end).trimStart();
+  }
+  return rest ? [...found, rest] : found;
+}
 
-/** First sentence, short enough to be one idea. */
-export const firstSentence = (text: string) =>
-  cut(sentencesOf(text)[0].replace(/\.$/, ""), MAX_SENTENCE);
+/** `spoken` for a text of any size. */
+export const spokenPassage = (raw: string) =>
+  pieces(raw.trim(), MAX_INPUT).map(spoken).filter(Boolean).join(" ");
 
 /** Closes a sentence, so the voice pauses after it. */
 export const closed = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
-/** Splits a passage into utterances: at sentence ends, or at commas when one is too long. */
+/** Splits a passage into utterances: at sentence ends, then commas, then spaces, as needed. */
 export function utterancesOf(text: string): string[] {
-  const pieces = sentencesOf(text).flatMap((sentence) =>
-    sentence.length <= MAX_UTTERANCE ? [sentence] : sentence.split(/(?<=[,;:])\s+/),
+  const parts = sentencesOf(text).flatMap((sentence) =>
+    sentence.length <= MAX_UTTERANCE
+      ? [sentence]
+      : sentence.split(/(?<=[,;:])\s+/).flatMap((part) => pieces(part, MAX_UTTERANCE)),
   );
   const utterances: string[] = [];
-  for (const piece of pieces) {
+  for (const piece of parts) {
     const last = utterances.at(-1);
     if (last && last.length + piece.length + 1 <= MAX_UTTERANCE)
       utterances[utterances.length - 1] = `${last} ${piece}`;

@@ -16,7 +16,7 @@ import type { MindNodeData } from "@/store/maps";
 import { collapsedAncestors } from "@/features/editor/branches";
 import { useThemePanel } from "@/features/editor/themeStore";
 import { loadRate, RATES, saveRate } from "../rate";
-import { buildMapSummary, type SummaryLine } from "../script";
+import { buildMapSummary, minutesOf, type SummaryLine } from "../script";
 import { browserSpeech, createSpeechPlayer } from "../speech";
 import { wasDownloaded, withNaturalVoices } from "../naturalVoice";
 import {
@@ -59,6 +59,9 @@ const CHOICES: ({ label: string } & Partial<VoicePreference>)[] = [
   { label: "Homem", gender: "male", device: false },
   { label: "Do aparelho", device: true },
 ];
+
+const duration = (minutes: number) =>
+  minutes < 1 ? "menos de 1 minuto" : `cerca de ${Math.round(minutes)} min`;
 
 const sameText = (a: SummaryLine[], b: SummaryLine[]) =>
   a.length === b.length && a.every((line, index) => line.text === b[index].text);
@@ -187,7 +190,7 @@ export function AudioSummary({ nodes, edges, onClose, mobile = false }: Props) {
               ? lines[index]?.text
               : status === "finished"
                 ? "Fim do resumo."
-                : "Pronto para ouvir o resumo deste mapa.";
+                : `Pronto para ouvir o mapa inteiro: ${duration(minutesOf(lines, rate))}.`;
   const note = natural
     ? !downloaded && !reading
       ? "Na primeira vez, baixa a voz do Mindora (cerca de 25 MB). Depois ela fica no aparelho, e o texto não sai dele."
