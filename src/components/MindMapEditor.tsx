@@ -47,6 +47,7 @@ import {
   versionOf,
   writeDraft,
 } from "@/features/editor/draftBackup";
+import { clearTyping, TYPING_EVENT, withTyping } from "@/features/editor/typingText";
 import { watchForRetry } from "@/features/editor/saveRetry";
 import {
   createMapSaver,
@@ -126,6 +127,8 @@ const nodeTypes = { mind: MindNode };
 
 const VISIBLE_ONLY_THRESHOLD = 150;
 const AUTOSAVE_DELAY = 500;
+/** How long after the last key the text being typed goes to this device's draft. */
+const TYPING_DRAFT_DELAY = 300;
 /** Where the map is looked at is saved apart from its content, less often. */
 const VIEWPORT_SAVE_DELAY = 1500;
 const EDGE_TYPES = { wavy: WavyEdge, bracket: BracketEdge };
@@ -571,27 +574,67 @@ function EditorInner({
     ),
   );
 
+  /** Draft of the map plus the text being typed; false when nothing is being typed. */
+  const draftTyping = useCallback(() => {
+    const typed = withTyping(nodesRef.current);
+    if (typed === nodesRef.current || openedInConflict || conflictRef.current) return false;
+    writeDraft(
+      {
+        ...mapRef.current,
+        nodes: typed,
+        edges: edgesRef.current,
+        viewport: viewportRef.current,
+        updatedAt: Date.now(),
+      },
+      saver.version(),
+    );
+    return true;
+  }, [saver, openedInConflict]);
+
+  /** Keeps the current content on this device; true when it still has to reach the server. */
+  const keepContent = useCallback(() => {
+    const content = { nodes: nodesRef.current, edges: edgesRef.current };
+    const current = {
+      ...mapRef.current,
+      ...content,
+      viewport: viewportRef.current,
+      updatedAt: Date.now(),
+    };
+    const pending = saver.change(content);
+    if (draftTyping()) return pending;
+    if (pending) writeDraft(current, saver.version());
+    // Back to what the server has (or already on its way): no unsaved draft to keep.
+    else if (!conflictRef.current) settleUnchanged(current, !saver.sending(), saver.version());
+    return pending;
+  }, [saver, draftTyping]);
+
   useEffect(() => {
     if (openedInConflict) {
       saveStatusRef.current?.("conflict");
       return;
     }
-    const current = {
-      ...mapRef.current,
-      nodes,
-      edges,
-      viewport: viewportRef.current,
-      updatedAt: Date.now(),
-    };
-    if (!saver.change({ nodes, edges })) {
-      // Back to what the server has (or already on its way): no unsaved draft to keep.
-      if (!conflictRef.current) settleUnchanged(current, !saver.sending(), saver.version());
-      return;
-    }
-    writeDraft(current, saver.version());
+    if (!keepContent()) return;
     const timer = window.setTimeout(() => void saver.flush(), AUTOSAVE_DELAY);
     return () => window.clearTimeout(timer);
-  }, [nodes, edges, saver, openedInConflict, map.ownerId, map.id]);
+  }, [nodes, edges, saver, keepContent, openedInConflict, map.ownerId, map.id]);
+
+  // Text being typed goes to the draft shortly after each pause. Given up (Esc) or back to what it
+  // was, the draft goes back to the map as shown.
+  useEffect(() => {
+    if (openedInConflict) return;
+    let timer = 0;
+    const onTyping = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!draftTyping() && keepContent()) void saver.flush();
+      }, TYPING_DRAFT_DELAY);
+    };
+    window.addEventListener(TYPING_EVENT, onTyping);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(TYPING_EVENT, onTyping);
+    };
+  }, [saver, draftTyping, keepContent, openedInConflict]);
 
   useEffect(
     () =>
@@ -621,6 +664,7 @@ function EditorInner({
 
   useEffect(() => {
     const flushAll = () => {
+      draftTyping();
       void saver.flush();
       flushViewport();
     };
@@ -633,8 +677,9 @@ function EditorInner({
       window.removeEventListener("pagehide", flushAll);
       document.removeEventListener("visibilitychange", onHide);
       flushAll(); // leaving the editor
+      clearTyping();
     };
-  }, [saver, flushViewport]);
+  }, [saver, flushViewport, draftTyping]);
 
   const resolveConflict = useCallback(
     (resolution: ConflictResolution) => {

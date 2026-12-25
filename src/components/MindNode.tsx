@@ -21,6 +21,7 @@ import { RichLabel } from "@/features/editor/components/RichLabel";
 import type { MindNodeData, NodeKind } from "@/store/maps";
 import { isSafeNodeImage, isSafeNodeUrl } from "@/lib/security";
 import { isNodeIcon } from "@/features/editor/nodeIcons";
+import { setTyping, takeTyping } from "@/features/editor/typingText";
 import { consumePendingEdit, focusWhenReady, START_EDIT_EVENT } from "./nodeEditing";
 import {
   ContextMenu,
@@ -152,8 +153,26 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
     window.dispatchEvent(new CustomEvent("mm-node-update", { detail: { id, patch } }));
   };
 
+  // Taken off the screen mid-typing (big maps only draw what is in view): keep what was typed.
+  useEffect(
+    () => () => {
+      const label = takeTyping(id)?.trim();
+      if (label)
+        window.dispatchEvent(
+          new CustomEvent("mm-node-update", { detail: { id, patch: { label } } }),
+        );
+    },
+    [id],
+  );
+
+  const type = (text: string) => {
+    setValue(text);
+    setTyping({ id, label: text });
+  };
+
   const commit = () => {
     setEditing(false);
+    takeTyping(id);
     dispatch({ label: value.trim() || "Sem título" });
   };
 
@@ -163,7 +182,7 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
     const field = inputRef.current;
     if (!field) return;
     const next = toggleMark(value, field.selectionStart, field.selectionEnd, style);
-    setValue(next.value);
+    type(next.value);
     requestAnimationFrame(() => {
       field.focus({ preventScroll: true });
       field.setSelectionRange(next.start, next.end);
@@ -391,7 +410,7 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
                   ref={inputRef}
                   value={value}
                   rows={1}
-                  onChange={(e) => setValue(e.target.value)}
+                  onChange={(e) => type(e.target.value)}
                   onBlur={commit}
                   onKeyDown={(e) => {
                     e.stopPropagation();
@@ -426,6 +445,7 @@ function MindNodeBase({ id, data, selected }: NodeProps<MindNodeData>) {
                     if (e.key === "Escape") {
                       setValue(data.label);
                       setEditing(false);
+                      setTyping(null);
                     }
                   }}
                   className="mm-node-field block w-full resize-none overflow-hidden bg-transparent text-sm outline-none [field-sizing:content] [text-wrap:pretty] whitespace-pre-wrap"
