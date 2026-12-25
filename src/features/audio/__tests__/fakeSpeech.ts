@@ -1,12 +1,21 @@
 // Stand-in for the browser's speech engine: records what is asked and lets a test decide when a
 // sentence ends or fails.
 import type { SpeechEngine } from "../speech";
+import { isNatural } from "../voices";
 
 export const voiceOf = (lang: string, localService = true, name = lang) =>
   ({ lang, localService, name, voiceURI: name, default: false }) as SpeechSynthesisVoice;
 
 class FakeUtterance {
-  voice: SpeechSynthesisVoice | null = null;
+  #voice: SpeechSynthesisVoice | null = null;
+  get voice() {
+    return this.#voice;
+  }
+  /** Like the real one, which only takes voices of the browser. */
+  set voice(voice) {
+    if (isNatural(voice)) throw new TypeError("Failed to convert value to 'SpeechSynthesisVoice'.");
+    this.#voice = voice;
+  }
   lang = "";
   rate = 1;
   onstart: (() => void) | null = null;

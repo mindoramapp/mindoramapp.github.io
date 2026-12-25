@@ -181,7 +181,8 @@ describe("defesas do documento HTML", () => {
 
   it("CSP de scripts não permite scripts inline nem eval", () => {
     const scriptSrc = csp.split(";").find((d) => d.trim().startsWith("script-src")) ?? "";
-    expect(scriptSrc).not.toMatch(/unsafe-inline|unsafe-eval/);
+    // 'wasm-unsafe-eval' only lets WebAssembly run (the voice of "Ouvir resumo"), not eval().
+    expect(scriptSrc).not.toMatch(/'unsafe-inline'|'unsafe-eval'/);
     expect(csp).toMatch(/object-src 'none'/);
     expect(csp).toMatch(/base-uri 'self'/);
   });

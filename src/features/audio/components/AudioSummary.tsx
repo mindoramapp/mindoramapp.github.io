@@ -18,7 +18,14 @@ import { useThemePanel } from "@/features/editor/themeStore";
 import { loadRate, RATES, saveRate } from "../rate";
 import { buildMapSummary, type SummaryLine } from "../script";
 import { browserSpeech, createSpeechPlayer } from "../speech";
-import { loadVoicePreference, saveVoicePreference, type VoicePreference } from "../voices";
+import { wasDownloaded, withNaturalVoices } from "../naturalVoice";
+import {
+  deviceVoices,
+  NATURAL_VOICES,
+  loadVoicePreference,
+  saveVoicePreference,
+  type VoicePreference,
+} from "../voices";
 import { SpokenBalloon } from "./SpokenBalloon";
 
 interface Props {
@@ -47,15 +54,23 @@ const usable = (enabled: boolean, action: () => void) => ({
 const BUTTON =
   "grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-muted aria-disabled:cursor-default aria-disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11";
 
+const CHOICES: ({ label: string } & Partial<VoicePreference>)[] = [
+  { label: "Mulher", gender: "female", device: false },
+  { label: "Homem", gender: "male", device: false },
+  { label: "Do aparelho", device: true },
+];
+
 const sameText = (a: SummaryLine[], b: SummaryLine[]) =>
   a.length === b.length && a.every((line, index) => line.text === b[index].text);
 
 export function AudioSummary({ nodes, edges, onClose, mobile = false }: Props) {
-  const [player] = useState(() =>
-    createSpeechPlayer(browserSpeech(), loadRate(), loadVoicePreference()),
-  );
-  const { status, voice, index, rate, preference, offer, online, onlineFailed } =
+  const [engine] = useState(() => withNaturalVoices(browserSpeech()));
+  const hasNatural = engine?.synth.getVoices().includes(NATURAL_VOICES.female) ?? false;
+  const hasDevice = deviceVoices(engine?.synth.getVoices() ?? []).length > 0;
+  const [player] = useState(() => createSpeechPlayer(engine, loadRate(), loadVoicePreference()));
+  const { status, voice, index, rate, preference, natural, naturalFailed, progress } =
     useSyncExternalStore(player.subscribe, player.getState);
+  const downloaded = wasDownloaded();
   const [showText, setShowText] = useState(false);
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const playRef = useRef<HTMLButtonElement>(null);
@@ -80,6 +95,9 @@ export function AudioSummary({ nodes, edges, onClose, mobile = false }: Props) {
 
   useEffect(() => {
     const detach = player.attach();
+    // Only when it is already on the device: the first download waits for the tap.
+    const first = buildMapSummary(latest.current.nodes, latest.current.edges)[0];
+    if (first && wasDownloaded()) player.warmUp(first.text);
     const onHide = () => {
       if (document.visibilityState === "hidden") player.pause();
     };
@@ -111,8 +129,7 @@ export function AudioSummary({ nodes, edges, onClose, mobile = false }: Props) {
     player.start(summary, (line) => latest.current.nodes.some((node) => node.id === line.nodeId));
   }, [player]);
 
-  const choose = (change: Partial<VoicePreference>) => {
-    const next = { ...preference, ...change };
+  const choose = (next: VoicePreference) => {
     saveVoicePreference(next);
     player.setPreference(next);
   };
@@ -162,11 +179,24 @@ export function AudioSummary({ nodes, edges, onClose, mobile = false }: Props) {
         ? "Procurando uma voz em português…"
         : status === "error"
           ? "Não foi possível falar agora. Toque em continuar para tentar de novo."
-          : reading
-            ? lines[index]?.text
-            : status === "finished"
-              ? "Fim do resumo."
-              : "Pronto para ouvir o resumo deste mapa.";
+          : status === "playing" && natural && progress !== null
+            ? progress < 1 && !downloaded
+              ? `Baixando a voz… ${Math.floor(progress * 100)}%`
+              : "Preparando a voz…"
+            : reading
+              ? lines[index]?.text
+              : status === "finished"
+                ? "Fim do resumo."
+                : "Pronto para ouvir o resumo deste mapa.";
+  const note = natural
+    ? !downloaded && !reading
+      ? "Na primeira vez, baixa a voz do Mindora (cerca de 25 MB). Depois ela fica no aparelho, e o texto não sai dele."
+      : null
+    : naturalFailed
+      ? "Não foi possível usar a voz do Mindora agora. Esta é a do aparelho."
+      : reading || silent
+        ? null
+        : `${voice === "other" ? "Voz em português de outro país. " : ""}Voz do próprio aparelho: o texto não sai dele.`;
   const playLabel =
     status === "playing"
       ? "Pausar"
@@ -215,7 +245,7 @@ export function AudioSummary({ nodes, edges, onClose, mobile = false }: Props) {
           </div>
         )}
         {/* With the text open, the sentence is already marked there. */}
-        {!silent && !(showText && reading && status !== "error") && statusLine}
+        {!silent && !(showText && reading && status !== "error" && progress === null) && statusLine}
         {outdated && (
           <button
             type="button"
@@ -313,62 +343,31 @@ export function AudioSummary({ nodes, edges, onClose, mobile = false }: Props) {
             <X size={16} />
           </button>
         </div>
-        {(offer.female || offer.male || offer.online) && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
-            {(offer.female || offer.male) && (
-              <div
-                role="group"
-                aria-label="Voz"
-                className="inline-flex rounded-full bg-muted p-0.5 text-xs"
-              >
-                {(
-                  [
-                    ["female", "Mulher"],
-                    ["male", "Homem"],
-                  ] as const
-                ).map(([gender, label]) => (
-                  <button
-                    key={gender}
-                    type="button"
-                    {...usable(offer[gender], () =>
-                      choose({ gender: preference.gender === gender ? null : gender }),
-                    )}
-                    aria-pressed={preference.gender === gender && offer[gender]}
-                    title={
-                      offer[gender] ? undefined : "Este aparelho não tem essa voz em português"
-                    }
-                    className="min-h-8 rounded-full px-3 aria-disabled:cursor-default aria-disabled:opacity-40 aria-pressed:bg-card aria-pressed:font-medium aria-pressed:shadow-sm pointer-coarse:min-h-11"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-            {offer.online && (
-              <label className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 text-xs pointer-coarse:min-h-11">
-                <input
-                  type="checkbox"
-                  checked={preference.online}
-                  onChange={(event) => choose({ online: event.target.checked })}
-                  className="h-4 w-4 accent-primary"
-                />
-                Voz mais natural (online)
-              </label>
+        {hasNatural && (
+          <div
+            role="group"
+            aria-label="Voz"
+            className="mx-1 mt-1 inline-flex rounded-full bg-muted p-0.5 text-xs"
+          >
+            {CHOICES.filter((choice) => !choice.device || preference.device || hasDevice).map(
+              ({ label, ...choice }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => choose({ ...preference, ...choice })}
+                  aria-pressed={
+                    choice.device === preference.device &&
+                    (choice.device || choice.gender === preference.gender)
+                  }
+                  className="min-h-8 rounded-full px-3 aria-pressed:bg-card aria-pressed:font-medium aria-pressed:shadow-sm pointer-coarse:min-h-11"
+                >
+                  {label}
+                </button>
+              ),
             )}
           </div>
         )}
-        {(online || (!reading && (offer.online || !silent))) && (
-          <p className="px-1 pt-1 text-[11px] leading-snug text-muted-foreground">
-            {voice === "other" && "Voz em português de outro país. "}
-            {online
-              ? "O texto do resumo é enviado ao serviço de voz do navegador, como Google ou Microsoft."
-              : onlineFailed
-                ? "A voz online não respondeu. Usando a do aparelho."
-                : offer.online
-                  ? "A voz online é grátis, mas envia o texto do resumo ao serviço de voz do navegador."
-                  : "A voz é do próprio aparelho: o texto não sai dele."}
-          </p>
-        )}
+        {note && <p className="px-1 pt-1 text-[11px] leading-snug text-muted-foreground">{note}</p>}
       </section>
     </>
   );

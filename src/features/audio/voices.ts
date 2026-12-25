@@ -1,28 +1,28 @@
-// Which of the browser's voices reads the summary. Browsers say little about a voice, so how
-// natural it sounds and whether it is a woman or a man come from the names in use.
+// Which voice reads the summary: Mindora's own (naturalVoice.ts) or one of the browser's. Browsers
+// say little about theirs, so how natural one sounds and whether it is a woman or a man come from
+// the names in use.
 export type Gender = "female" | "male";
 
 export interface VoicePreference {
-  gender: Gender | null;
-  /**
-   * Voices the browser runs on a server (Google's in Chrome, Microsoft's in Edge). They are free
-   * and sound better, but the text leaves the device, so the person has to turn them on.
-   */
-  online: boolean;
+  gender: Gender;
+  /** Use the device's voice, which needs no download. */
+  device: boolean;
 }
 
 const KEY = "mindora-audio-voice";
-const DEFAULT: VoicePreference = { gender: null, online: false };
 
 export function loadVoicePreference(): VoicePreference {
+  // Someone saving mobile data doesn't get the download unless they ask for it.
+  const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+  const initial: VoicePreference = { gender: "female", device: saving === true };
   try {
     const saved = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
     return {
-      gender: saved?.gender === "female" || saved?.gender === "male" ? saved.gender : null,
-      online: saved?.online === true,
+      gender: saved?.gender === "male" ? "male" : "female",
+      device: typeof saved?.device === "boolean" ? saved.device : initial.device,
     };
   } catch {
-    return DEFAULT;
+    return initial;
   }
 }
 
@@ -34,10 +34,24 @@ export function saveVoicePreference(preference: VoicePreference) {
   }
 }
 
+const natural = (name: string): SpeechSynthesisVoice => ({
+  name,
+  lang: "pt-BR",
+  localService: true,
+  default: false,
+  voiceURI: name,
+});
+export const NATURAL_VOICES: Record<Gender, SpeechSynthesisVoice> = {
+  female: natural("Mindora mulher"),
+  male: natural("Mindora homem"),
+};
+export const isNatural = (voice: SpeechSynthesisVoice | null) =>
+  voice === NATURAL_VOICES.female || voice === NATURAL_VOICES.male;
+
 const FEMALE =
-  /\b(female\d*|feminin[ao]|mulher|google portugu[eê]s|francisca|maria|helo[ií]sa|thalita|let[ií]cia|manuela|giovanna|brenda|elza|leila|yara|camila|vit[oó]ria|luciana|fernanda|joana|catarina|raquel|in[eê]s|flo|sandy|shelley|grandma)\b/i;
+  /(?<!\p{L})(female\d*|feminin[ao]|mulher|francisca|maria|helo[ií]sa|thalita|let[ií]cia|manuela|giovanna|brenda|elza|leila|yara|camila|vit[oó]ria|luciana|fernanda|joana|catarina|raquel|in[eê]s|flo|sandy|shelley|grandma)(?!\p{L})/iu;
 const MALE =
-  /\b(male\d*|masculin[ao]|homem|ant[oô]nio|daniel|felipe|f[aá]bio|humberto|j[uú]lio|nicolau|val[eé]rio|donato|h[eé]lio|duarte|joaquim|ricardo|crist[iî]ano|eddy|reed|rocko|grandpa)\b/i;
+  /(?<!\p{L})(male\d*|masculin[ao]|homem|ant[oô]nio|daniel|felipe|f[aá]bio|humberto|j[uú]lio|nicolau|val[eé]rio|donato|h[eé]lio|duarte|joaquim|ricardo|crist[iî]ano|eddy|reed|rocko|grandpa)(?!\p{L})/iu;
 
 const isEspeak = (name: string) => /espeak/i.test(name);
 
@@ -54,56 +68,38 @@ function naturalness(voice: SpeechSynthesisVoice): number {
   if (isEspeak(name)) return /\+/.test(name) ? 1 : 2;
   // Apple's old synthetic voices.
   if (/\b(eddy|flo|sandy|shelley|reed|rocko|grandma|grandpa)\b/i.test(name)) return 3;
-  if (/natural|neural|premium/i.test(name)) return 7;
-  if (/enhanced|aprimorad|siri/i.test(name)) return 6;
-  return voice.localService ? 4 : 5;
+  return /natural|neural|premium|enhanced|aprimorad|siri/i.test(name) ? 5 : 4;
 }
 
 /** Some Android versions report "pt_BR". */
 export const languageOf = (voice: SpeechSynthesisVoice) =>
   voice.lang.replace("_", "-").toLowerCase();
-const isPortuguese = (voice: SpeechSynthesisVoice) => /^pt(-|$)/.test(languageOf(voice));
-const isBrazilian = (voice: SpeechSynthesisVoice) => languageOf(voice) === "pt-br";
 /** Effects and people's names over eSpeak; only its base and "female" variants are of use. */
 const isNoise = (voice: SpeechSynthesisVoice) =>
   isEspeak(voice.name) && /\+/.test(voice.name) && !/\+female\d/i.test(voice.name);
 
-export function usableVoices(voices: SpeechSynthesisVoice[], online: boolean) {
+/** The device's own voices in Portuguese; those that send the text to a server stay out. */
+export function deviceVoices(voices: SpeechSynthesisVoice[]) {
   const found = voices.filter(
-    (voice) => (voice.localService === true || online) && isPortuguese(voice) && !isNoise(voice),
+    (voice) =>
+      voice.localService === true &&
+      !isNatural(voice) &&
+      /^pt(-|$)/.test(languageOf(voice)) &&
+      !isNoise(voice),
   );
-  const brazilian = found.filter(isBrazilian);
+  const brazilian = found.filter((voice) => languageOf(voice) === "pt-br");
   return brazilian.length ? brazilian : found;
 }
 
-/** The most natural voice for the preference; without one of that gender, the most natural. */
+/** Mindora's voice of that gender, or the device's most natural (of that gender, if there is). */
 export function pickVoice(
   voices: SpeechSynthesisVoice[],
-  preference: VoicePreference = DEFAULT,
+  { gender, device }: VoicePreference = { gender: "female", device: false },
 ): SpeechSynthesisVoice | null {
-  const usable = usableVoices(voices, preference.online);
-  const wanted = usable.filter((voice) => genderOf(voice) === preference.gender);
+  const own = NATURAL_VOICES[gender];
+  if (!device && voices.includes(own)) return own;
+  const usable = deviceVoices(voices);
+  const wanted = usable.filter((voice) => genderOf(voice) === gender);
   const score = (voice: SpeechSynthesisVoice) => naturalness(voice) + (voice.default ? 0.5 : 0);
-  return (
-    [...(preference.gender && wanted.length ? wanted : usable)].sort(
-      (a, b) => score(b) - score(a),
-    )[0] ?? null
-  );
-}
-
-/** What there is to choose from on this device. */
-export interface VoiceOffer {
-  female: boolean;
-  male: boolean;
-  /** Whether the browser has a Portuguese voice on a server, on or off. */
-  online: boolean;
-}
-
-export function voiceOffer(voices: SpeechSynthesisVoice[], online: boolean): VoiceOffer {
-  const genders = usableVoices(voices, online).map(genderOf);
-  return {
-    female: genders.includes("female"),
-    male: genders.includes("male"),
-    online: voices.some((voice) => !voice.localService && isPortuguese(voice)),
-  };
+  return (wanted.length ? wanted : usable).sort((a, b) => score(b) - score(a))[0] ?? null;
 }

@@ -10,7 +10,7 @@ const devInlineScripts = (): Plugin => ({
   name: "mindora-dev-csp",
   apply: "serve",
   transformIndexHtml: (html) =>
-    html.replace("script-src 'self';", "script-src 'self' 'unsafe-inline';"),
+    html.replace("script-src 'self' ", "script-src 'self' 'unsafe-inline' "),
 });
 
 export default defineConfig({
@@ -23,6 +23,9 @@ export default defineConfig({
     tsconfigPaths(),
     devInlineScripts(),
   ],
+  // The voice of "Ouvir resumo" runs in a worker that finds its files by import.meta.url.
+  worker: { format: "es" },
+  optimizeDeps: { exclude: ["onnxruntime-web"] },
   build: {
     outDir: "dist/client",
     emptyOutDir: true,

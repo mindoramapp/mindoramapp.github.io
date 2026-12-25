@@ -7,10 +7,10 @@
 //   - speaking right after cancel() can be swallowed, so there is a short gap between them. The
 //     first play has neither cancel() nor a gap: iOS only allows speech started by the tap itself;
 //   - the voice list may arrive late and in parts (voiceschanged).
-// Voices that send the text to a server are only used when the person turns them on (voices.ts),
-// and a failure of theirs falls back to the device's own.
+// Mindora's own voices come through the same engine (naturalVoice.ts); when they fail, the device's
+// takes over. Browser voices that send the text to a server are never used.
 import type { SummaryLine } from "./script";
-import { languageOf, pickVoice, voiceOffer, type VoiceOffer, type VoicePreference } from "./voices";
+import { isNatural, languageOf, pickVoice, type VoicePreference } from "./voices";
 
 export type SpeechStatus = "idle" | "playing" | "paused" | "finished" | "error";
 /** "other": Portuguese, but not Brazilian. "none": no Portuguese voice to use (or no engine). */
@@ -23,21 +23,27 @@ export interface SpeechState {
   index: number;
   rate: number;
   preference: VoicePreference;
-  offer: VoiceOffer;
-  /** The voice in use sends the text to a server. */
-  online: boolean;
-  /** An online voice failed; the device's own is in its place. */
-  onlineFailed: boolean;
+  /** Mindora's voice is in use, not the device's. */
+  natural: boolean;
+  /** Mindora's voice failed; the device's is in its place. */
+  naturalFailed: boolean;
+  /** How much of Mindora's voice was downloaded (0 to 1) while it is being made ready. */
+  progress: number | null;
 }
 
 export interface SpeechEngine {
   synth: Pick<SpeechSynthesis, "speak" | "cancel" | "getVoices"> &
     Partial<Pick<SpeechSynthesis, "addEventListener" | "removeEventListener">>;
   Utterance: new (text: string) => SpeechSynthesisUtterance;
+  /** Asks for permission to make sound, from inside a tap. */
+  wake?: () => void;
+  /** A sentence that will probably be said next. */
+  prepare?: (text: string, voice: SpeechSynthesisVoice, rate: number) => void;
+  onProgress?: (listener: (part: number | null) => void) => () => void;
+  close?: () => void;
 }
 
 const GAP_AFTER_CANCEL = 150;
-const ONLINE_START_TIMEOUT = 6000;
 /** After this long without a usable voice, the panel stops saying it is still looking. */
 const VOICES_TIMEOUT = 2500;
 
@@ -51,7 +57,7 @@ export const browserSpeech = (): SpeechEngine | null =>
 export function createSpeechPlayer(
   engine: SpeechEngine | null,
   initialRate = 1,
-  initialPreference: VoicePreference = { gender: null, online: false },
+  initialPreference: VoicePreference = { gender: "female", device: false },
 ) {
   let state: SpeechState = {
     status: "idle",
@@ -59,16 +65,16 @@ export function createSpeechPlayer(
     index: 0,
     rate: initialRate,
     preference: initialPreference,
-    offer: { female: false, male: false, online: false },
-    online: false,
-    onlineFailed: false,
+    natural: false,
+    naturalFailed: false,
+    progress: null,
   };
-  // An online voice failed (no internet, usually): the device's own takes over until the person
-  // chooses again or the player is reopened.
-  const leaveOnline = (index: number) => {
+  // Mindora's voice failed (no internet for the download, usually): the device's takes over until
+  // the person chooses again or the player is reopened.
+  const leaveNatural = (index: number) => {
     silence();
     voice = null;
-    set({ onlineFailed: true });
+    set({ naturalFailed: true });
     if (readVoices()) playFrom(index);
     else set({ status: "error" });
   };
@@ -89,13 +95,13 @@ export function createSpeechPlayer(
 
   const readVoices = () => {
     const all = engine ? engine.synth.getVoices() : [];
-    const online = state.preference.online && !state.onlineFailed;
-    const found = pickVoice(all, { ...state.preference, online });
+    const device = state.preference.device || state.naturalFailed;
+    const found = pickVoice(all, { ...state.preference, device });
     // The list can blink empty while it is refreshed: a reading keeps the voice it has. If that
     // voice is really gone, the engine reports an error on the next sentence.
     if (!found && voice && (state.status === "playing" || state.status === "paused")) return voice;
     voice = found;
-    set({ offer: voiceOffer(all, online), online: voice?.localService === false });
+    set({ natural: isNatural(voice) });
     if (voice) set({ voice: languageOf(voice) === "pt-br" ? "ready" : "other" });
     // Chrome lists its online voices first and the local ones up to a second later, so a list
     // without a usable voice is only final after VOICES_TIMEOUT.
@@ -140,20 +146,15 @@ export function createSpeechPlayer(
       current = null;
       // Another app or tab took the engine over: not a failure, it can go on from here.
       const interrupted = event.error === "interrupted" || event.error === "canceled";
-      if (!interrupted && event.error !== "not-allowed" && voice?.localService === false) {
-        return leaveOnline(index);
+      if (!interrupted && event.error !== "not-allowed" && isNatural(voice)) {
+        return leaveNatural(index);
       }
       set({ status: interrupted ? "paused" : "error" });
     };
     current = utterance;
-    // Without internet an online voice may neither start nor report an error.
-    if (voice.localService === false) {
-      const waiting = setTimeout(() => {
-        if (isMine() && current === utterance) leaveOnline(index);
-      }, ONLINE_START_TIMEOUT);
-      utterance.onstart = () => clearTimeout(waiting);
-    }
     engine.synth.speak(utterance);
+    const following = lines[presentFrom(index + 1)];
+    if (following && isMine()) engine.prepare?.(following.text, voice, state.rate);
   };
 
   function playFrom(index: number) {
@@ -194,6 +195,7 @@ export function createSpeechPlayer(
       if (!engine) return () => {};
       readVoices();
       engine.synth.addEventListener?.("voiceschanged", readVoices);
+      const forget = engine.onProgress?.((progress) => set({ progress }));
       const giveUp = setTimeout(() => {
         if (state.voice === "loading") set({ voice: "none" });
       }, VOICES_TIMEOUT);
@@ -201,20 +203,28 @@ export function createSpeechPlayer(
         clearTimeout(giveUp);
         engine.synth.removeEventListener?.("voiceschanged", readVoices);
         stop();
+        engine.close?.();
+        forget?.();
       };
     },
     /** Starts from the beginning. `present` tells which lines still have their balloon. */
     start(nextLines: SummaryLine[], present: (line: SummaryLine) => boolean = () => true) {
       silence();
+      engine?.wake?.();
       lines = nextLines;
       isPresent = present;
       if (!readVoices() || !lines.length) return;
       playFrom(0);
     },
+    /** Gets the voice ready for a reading that will probably start with this text. */
+    warmUp(text: string) {
+      if (voice && state.natural) engine?.prepare?.(text, voice, state.rate);
+    },
     /** Continues a paused reading, or tries again after an error. */
     resume() {
       if (state.status !== "paused" && state.status !== "error") return;
       silence();
+      engine?.wake?.();
       if (readVoices()) playFrom(state.index);
     },
     pause,
@@ -232,8 +242,9 @@ export function createSpeechPlayer(
     setPreference(preference: VoicePreference) {
       const playing = state.status === "playing";
       silence();
+      engine?.wake?.();
       voice = null;
-      set({ preference, onlineFailed: false });
+      set({ preference, naturalFailed: false });
       if (readVoices() && playing) playFrom(state.index);
       else if (playing) set({ status: "paused" });
     },
